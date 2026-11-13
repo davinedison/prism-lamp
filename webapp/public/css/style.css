@@ -23,7 +23,7 @@ body {
   margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 17px; line-height: 1.6;
   -webkit-font-smoothing: antialiased; overflow-x: hidden;
 }
-img { max-width: 100%; display: block; }
+img { max-width: 100%; height: auto; display: block; }   /* keep the real aspect ratio when width/height attributes are set */
 a { color: inherit; }
 .wrap { width: min(1180px, 100% - 40px); margin: 0 auto; position: relative; }
 
