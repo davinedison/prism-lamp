@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prism Lamp Control</title>
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="blobs" aria-hidden="true"><img class="blob b1" src="/img/blob1.webp" alt=""></div>
+
+  <header class="wrap top">
+    <a class="brand" href="/">prism<span>.</span></a>
+    <nav class="nav">
+      <a href="/" data-i18n="home">Beranda</a>
+      <div class="lang" role="group" aria-label="Language"><button data-lang="id">ID</button><button data-lang="en">EN</button></div>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <div class="app-head">
+      <div><h1 data-i18n="app_title">Lampu</h1><p class="kicker" style="margin:10px 0 0" data-i18n="app_sub"></p></div>
+      <div class="toolbar">
+        <button class="btn" id="findBtn" data-i18n="find">Cari otomatis</button>
+        <button class="btn solid" id="addBtn" data-i18n="add">Tambah lampu</button>
+      </div>
+    </div>
+    <div id="lamps" class="lamps" aria-live="polite"></div>
+    <div id="empty" class="card empty" hidden>
+      <h3 data-i18n="empty_t">Belum ada lampu</h3>
+      <p data-i18n="empty_p"></p>
+      <button class="btn solid" data-action="add" data-i18n="add">Tambah lampu</button>
+    </div>
+  </main>
+
+  <dialog id="addDlg">
+    <form id="addForm" method="dialog">
+      <h3 data-i18n="add_t">Tambah lampu</h3>
+      <p data-i18n="add_p"></p>
+      <label class="settings" style="border:0;padding:0"><span data-i18n="address">Alamat lampu</span>
+        <input class="field" name="host" required autocomplete="off" placeholder="192.168.1.50"></label>
+      <label class="settings" style="border:0;padding:0;margin-top:12px"><span data-i18n="name_opt">Nama (opsional)</span>
+        <input class="field" name="name" maxlength="32" autocomplete="off"></label>
+      <div class="err" id="addErr"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:8px">
+        <button type="button" class="btn" value="cancel" data-close data-i18n="cancel">Batal</button>
+        <button type="submit" class="btn solid" id="addSubmit" data-i18n="add">Tambah lampu</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="findDlg">
+    <h3 data-i18n="find_t">Lampu ditemukan</h3>
+    <p id="findMsg" data-i18n="searching"></p>
+    <div class="found" id="found"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-close data-i18n="cancel">Batal</button></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <template id="lampTpl">
+    <article class="card lamp">
+      <div class="lamp-top">
+        <div><h3 class="lname"></h3><div class="host"></div></div>
+        <span class="dot"></span>
+      </div>
+      <div class="view"></div>
+      <div class="row" style="align-items:flex-end">
+        <div class="big-pct" style="font-size:64px"><span class="pct">0</span><small>%</small></div>
+        <small class="ang" style="color:var(--muted)"></small>
+      </div>
+      <input type="range" min="0" max="100" step="1" class="slider" aria-label="Slat opening">
+      <div class="presets">
+        <button class="btn" data-go="0" data-i18n="closed">Tutup</button>
+        <button class="btn" data-go="50" data-i18n="half">Setengah</button>
+        <button class="btn" data-go="100" data-i18n="open">Buka</button>
+        <button class="iconbtn" data-stop aria-label="Stop" title="Stop">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+      </div>
+      <details>
+        <summary class="host" style="cursor:pointer" data-i18n="settings">Pengaturan</summary>
+        <div class="settings" style="margin-top:12px">
+          <label><span data-i18n="name">Nama</span><input class="field s-name" maxlength="32"></label>
+          <label><span><span data-i18n="center">Kalibrasi tengah servo</span> · <b class="s-center-v"></b> µs</span>
+            <input type="range" class="s-center" min="1300" max="1700" step="5"><small class="host" data-i18n="calib_hint"></small></label>
+          <label><span><span data-i18n="speed">Kecepatan</span> · <b class="s-speed-v"></b> %/s</span>
+            <input type="range" class="s-speed" min="10" max="60" step="1"></label>
+          <label class="check"><input type="checkbox" class="s-dir"> <span data-i18n="reverse">Balik arah</span></label>
+          <label class="check"><input type="checkbox" class="s-rel"> <span data-i18n="release">Lepas servo saat diam</span></label>
+          <div class="err s-err"></div>
+          <div class="row">
+            <button class="btn small" data-remove data-i18n="remove">Hapus</button>
+            <button class="btn small solid" data-save data-i18n="save">Simpan</button>
+          </div>
+        </div>
+      </details>
+    </article>
+  </template>
+
+  <script src="/js/i18n.js"></script>
+  <script src="/js/slats.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

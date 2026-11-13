@@ -1,0 +1,5 @@
+**/lamp_sim
+tests/core_dump
+**/data
+**/*.log
+.git

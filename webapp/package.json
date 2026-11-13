@@ -1,0 +1,13 @@
+{
+  "name": "prism-lamp-web",
+  "version": "1.0.0",
+  "description": "Prism Lamp landing page and control panel (talks to the ESP32 lamps on the LAN)",
+  "main": "server.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test ../tests/webapp.test.js"
+  }
+}

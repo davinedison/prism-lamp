@@ -1,0 +1,366 @@
+/*
+  Prism Lamp - ESP32 firmware (slat motor + Wi-Fi API)
+
+  Hardware
+    - ESP32 DevKit (30/38 pin)
+    - MG90S servo (180 deg, NOT the 360 / continuous version)
+        signal -> GPIO 18, red -> 5 V (USB-C breakout +), brown -> GND (breakout -)
+    - 470 uF capacitor across servo + and -
+    - BOOT button (GPIO 0, on the DevKit): hold it while powering on for 3 s to forget Wi-Fi
+
+  First start
+    No Wi-Fi saved -> the lamp opens its own network "PrismLamp-XXXX" (password: prismlamp).
+    Join it with a phone, a setup page opens (or go to http://192.168.4.1), pick your Wi-Fi.
+    The lamp restarts and joins your Wi-Fi as http://<name>.local (default prism-lamp-xxxx.local).
+
+  HTTP API (JSON, CORS enabled, used by the Prism web app)
+    GET  /api/state                 -> {"id","name","open","position","moving","fw","ip","rssi",...}
+    POST /api/open    {"open": 0-100}   (or /api/open?value=0-100)
+    POST /api/stop
+    GET  /api/config                -> {"name","center_us","dir","speed","release_when_idle"}
+    POST /api/config  {"name"?, "center_us"?, "dir"?, "speed"?, "release_when_idle"?}
+    GET  /api/wifi/scan             -> [{"ssid","rssi","secure"}]
+    POST /api/wifi    {"ssid","password","name"?}   saves and restarts
+    POST /api/reboot
+
+  Libraries: ESP32Servo (Kevin Harrington) - everything else ships with the ESP32 Arduino core.
+*/
+#include <WiFi.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <ESP32Servo.h>
+#include "lamp_core.h"
+
+using namespace prism;
+
+// ---------------- pins / constants ----------------
+static const int SERVO_PIN = 18;
+static const int BOOT_PIN = 0;
+static const char* AP_PASSWORD = "prismlamp";      // setup network password (8+ chars)
+static const uint32_t WIFI_TIMEOUT_MS = 20000;
+
+// ---------------- state ----------------
+Servo servo;
+WebServer server(80);
+DNSServer dns;
+Preferences prefs;
+Config cfg;
+Motion motion;
+
+char lampId[16];          // e.g. "a1b2c3" from the MAC
+char lampName[33];        // user name, also the mDNS host
+char hostName[33];
+bool apMode = false;
+bool servoOn = false;
+uint32_t lastTick = 0;
+uint32_t restartAt = 0;
+float savedPct = -1;
+
+// ---------------- helpers ----------------
+void slugify(const char* in, char* out, size_t cap) {
+  size_t n = 0;
+  bool dash = false;
+  for (; *in && n + 1 < cap; in++) {
+    char ch = *in;
+    if (ch >= 'A' && ch <= 'Z') ch = ch - 'A' + 'a';
+    bool ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+    if (ok) { out[n++] = ch; dash = false; }
+    else if (!dash && n > 0) { out[n++] = '-'; dash = true; }
+  }
+  while (n > 0 && out[n - 1] == '-') n--;
+  out[n] = 0;
+}
+
+void servoWrite(float pct) {
+  if (!servoOn) {
+    servo.setPeriodHertz(50);
+    servo.attach(SERVO_PIN, 500, 2500);
+    servoOn = true;
+  }
+  servo.writeMicroseconds(pulseForPercent(pct, cfg));
+}
+
+void servoRelease() {
+  if (servoOn) { servo.detach(); servoOn = false; }
+}
+
+void loadConfig() {
+  cfg.center_us = prefs.getInt("ctr", 1500);
+  cfg.dir = prefs.getInt("dir", 1) >= 0 ? 1 : -1;
+  cfg.speed = prefs.getFloat("spd", 33.0f);
+  cfg.release_when_idle = prefs.getBool("rel", true);
+  String n = prefs.getString("name", "");
+  if (n.length() == 0) snprintf(lampName, sizeof(lampName), "Prism Lamp %s", lampId + 2);
+  else snprintf(lampName, sizeof(lampName), "%s", n.c_str());
+  char slug[33];
+  slugify(lampName, slug, sizeof(slug));
+  if (strlen(slug) == 0) snprintf(slug, sizeof(slug), "prism-lamp-%s", lampId + 2);
+  snprintf(hostName, sizeof(hostName), "%s", slug);
+}
+
+void sendCors() {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+  server.sendHeader("Cache-Control", "no-store");
+}
+
+void sendJson(int code, const String& body) {
+  sendCors();
+  server.send(code, "application/json", body);
+}
+
+void sendError(int code, const char* msg) {
+  char buf[128];
+  snprintf(buf, sizeof(buf), "{\"error\":\"%s\"}", msg);
+  sendJson(code, String(buf));
+}
+
+String body() { return server.hasArg("plain") ? server.arg("plain") : String(""); }
+
+String stateJson() {
+  char name[70];
+  jsonEscape(lampName, name, sizeof(name));
+  char buf[420];
+  snprintf(buf, sizeof(buf),
+           "{\"id\":\"%s\",\"name\":\"%s\",\"host\":\"%s.local\",\"open\":%.1f,\"position\":%.1f,"
+           "\"moving\":%s,\"fw\":\"%s\",\"ip\":\"%s\",\"rssi\":%d,\"mode\":\"%s\",\"uptime\":%lu}",
+           lampId, name, hostName, motion.target, motion.position, motion.moving ? "true" : "false",
+           FW_VERSION, (apMode ? WiFi.softAPIP() : WiFi.localIP()).toString().c_str(),
+           apMode ? 0 : (int)WiFi.RSSI(), apMode ? "setup" : "wifi", (unsigned long)(millis() / 1000));
+  return String(buf);
+}
+
+String configJson() {
+  char name[70];
+  jsonEscape(lampName, name, sizeof(name));
+  char buf[220];
+  snprintf(buf, sizeof(buf), "{\"name\":\"%s\",\"center_us\":%d,\"dir\":%d,\"speed\":%.1f,\"release_when_idle\":%s}",
+           name, cfg.center_us, cfg.dir, cfg.speed, cfg.release_when_idle ? "true" : "false");
+  return String(buf);
+}
+
+// ---------------- pages ----------------
+// Small built-in control page (the full UI is the Prism web app). Same API.
+const char CONTROL_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>Prism Lamp</title><style>
+:root{--ink:#141210;--bg:#f6f3ef;--brown:#5a3b28}*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:28px 20px;max-width:460px;margin:auto}
+h1{font-size:30px;margin:0 0 4px}p{margin:0;color:#6b625a}.v{font-size:72px;font-weight:700;margin:28px 0 8px}
+input[type=range]{width:100%;accent-color:var(--brown);height:36px}.b{display:flex;gap:10px;margin-top:16px}
+button{flex:1;padding:15px;font-size:16px;border:1.5px solid var(--ink);border-radius:999px;background:none;color:var(--ink)}
+button.p{background:var(--ink);color:#fff}</style></head><body>
+<h1 id=n>Prism Lamp</h1><p id=st>connecting...</p><div class=v><span id=v>0</span>%</div>
+<input id=s type=range min=0 max=100 value=0><div class=b><button onclick=go(0)>Close</button>
+<button onclick=go(50)>Half</button><button class=p onclick=go(100)>Open</button></div>
+<script>const $=i=>document.getElementById(i);let t,drag=0;
+function go(a){$('s').value=a;$('v').textContent=a;clearTimeout(t);t=setTimeout(()=>fetch('/api/open',{method:'POST',
+headers:{'Content-Type':'application/json'},body:JSON.stringify({open:+a})}),60)}
+$('s').oninput=()=>{drag=1;go($('s').value)};$('s').onchange=()=>drag=0;
+async function poll(){try{const s=await(await fetch('/api/state')).json();$('n').textContent=s.name;
+$('st').textContent=s.moving?'moving...':'ready - '+s.host;if(!drag){$('s').value=Math.round(s.open);$('v').textContent=Math.round(s.open)}}
+catch(e){$('st').textContent='offline'}setTimeout(poll,1000)}poll()</script></body></html>)HTML";
+
+const char SETUP_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>Prism Lamp setup</title><style>
+body{margin:0;font-family:system-ui,sans-serif;background:#f6f3ef;color:#141210;padding:28px 20px;max-width:460px;margin:auto}
+h1{font-size:28px;margin:0 0 6px}label{display:block;margin:18px 0 6px;font-weight:600}
+input,select{width:100%;padding:13px;font-size:16px;border:1.5px solid #141210;border-radius:12px;background:#fff;box-sizing:border-box}
+button{width:100%;margin-top:22px;padding:15px;font-size:16px;border:0;border-radius:999px;background:#141210;color:#fff}
+small{color:#6b625a}#msg{margin-top:16px}</style></head><body><h1>Prism Lamp</h1>
+<small>Connect the lamp to your Wi-Fi (2.4 GHz).</small>
+<label>Wi-Fi network</label><select id=ss><option>Scanning...</option></select>
+<input id=sm placeholder="or type the network name" style="margin-top:8px">
+<label>Password</label><input id=pw type=password>
+<label>Lamp name</label><input id=nm placeholder="e.g. Bedroom lamp" maxlength=32>
+<button onclick=save()>Save and connect</button><div id=msg></div>
+<script>const $=i=>document.getElementById(i);
+fetch('/api/wifi/scan').then(r=>r.json()).then(l=>{$('ss').innerHTML=l.map(n=>'<option>'+n.ssid.replace(/</g,'&lt;')+'</option>').join('')||'<option value="">none found</option>'});
+fetch('/api/config').then(r=>r.json()).then(c=>$('nm').value=c.name);
+async function save(){const ssid=$('sm').value||$('ss').value;if(!ssid){$('msg').textContent='Pick a network first.';return}
+await fetch('/api/wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid,password:$('pw').value,name:$('nm').value})});
+$('msg').innerHTML='Saved. The lamp is restarting and joining <b>'+ssid.replace(/</g,'&lt;')+'</b>. Reconnect your phone to that Wi-Fi.'}</script></body></html>)HTML";
+
+// ---------------- handlers ----------------
+void handleOpen() {
+  float v;
+  String b = body();
+  bool ok = jsonNumber(b.c_str(), "open", &v);
+  if (!ok && server.hasArg("value")) { v = server.arg("value").toFloat(); ok = true; }
+  if (!ok || !isfinite(v)) { sendError(400, "send {\"open\": 0-100}"); return; }
+  motion.setTarget(v);
+  sendJson(200, stateJson());
+}
+
+void handleConfig() {
+  if (server.method() == HTTP_POST) {
+    String b = body();
+    const char* j = b.c_str();
+    float f;
+    bool b2;
+    char name[33];
+    if (jsonString(j, "name", name, sizeof(name)) && strlen(name) > 0) { prefs.putString("name", name); }
+    if (jsonNumber(j, "center_us", &f)) { cfg.center_us = (int)clampf(f, 1000, 2000); prefs.putInt("ctr", cfg.center_us); }
+    if (jsonNumber(j, "dir", &f)) { cfg.dir = f < 0 ? -1 : 1; prefs.putInt("dir", cfg.dir); }
+    if (jsonBool(j, "reverse", &b2)) { cfg.dir = b2 ? -1 : 1; prefs.putInt("dir", cfg.dir); }
+    if (jsonNumber(j, "speed", &f)) { cfg.speed = clampf(f, 5, 100); prefs.putFloat("spd", cfg.speed); }
+    if (jsonBool(j, "release_when_idle", &b2)) { cfg.release_when_idle = b2; prefs.putBool("rel", b2); }
+    loadConfig();
+    // show calibration changes immediately at the current position
+    servoWrite(motion.position);
+    motion.arrived_ms = millis();
+  }
+  sendJson(200, configJson());
+}
+
+void handleScan() {
+  int n = WiFi.scanNetworks();
+  String out = "[";
+  for (int i = 0; i < n && i < 20; i++) {
+    char ss[70];
+    jsonEscape(WiFi.SSID(i).c_str(), ss, sizeof(ss));
+    if (strlen(ss) == 0) continue;
+    char item[120];
+    snprintf(item, sizeof(item), "%s{\"ssid\":\"%s\",\"rssi\":%d,\"secure\":%s}", out.length() > 1 ? "," : "", ss,
+             (int)WiFi.RSSI(i), WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "false" : "true");
+    out += item;
+  }
+  out += "]";
+  sendJson(200, out);
+}
+
+void handleWifi() {
+  String b = body();
+  char ssid[33], pass[65], name[33];
+  if (!jsonString(b.c_str(), "ssid", ssid, sizeof(ssid)) || strlen(ssid) == 0) { sendError(400, "ssid required"); return; }
+  if (!jsonString(b.c_str(), "password", pass, sizeof(pass))) pass[0] = 0;
+  prefs.putString("ssid", ssid);
+  prefs.putString("pass", pass);
+  if (jsonString(b.c_str(), "name", name, sizeof(name)) && strlen(name) > 0) prefs.putString("name", name);
+  sendJson(200, "{\"ok\":true,\"restarting\":true}");
+  restartAt = millis() + 1500;   // let the response go out first
+}
+
+void setupRoutes() {
+  server.on("/", HTTP_GET, [] {
+    if (apMode) server.send_P(200, "text/html", SETUP_PAGE);
+    else server.send_P(200, "text/html", CONTROL_PAGE);
+  });
+  server.on("/setup", HTTP_GET, [] { server.send_P(200, "text/html", SETUP_PAGE); });
+  server.on("/api/state", HTTP_GET, [] { sendJson(200, stateJson()); });
+  server.on("/api/open", HTTP_POST, handleOpen);
+  server.on("/api/open", HTTP_GET, handleOpen);
+  server.on("/api/stop", HTTP_POST, [] { motion.stop(cfg); sendJson(200, stateJson()); });
+  server.on("/api/config", HTTP_GET, handleConfig);
+  server.on("/api/config", HTTP_POST, handleConfig);
+  server.on("/api/wifi/scan", HTTP_GET, handleScan);
+  server.on("/api/wifi", HTTP_POST, handleWifi);
+  server.on("/api/reboot", HTTP_POST, [] { sendJson(200, "{\"ok\":true}"); restartAt = millis() + 500; });
+  server.onNotFound([] {
+    if (server.method() == HTTP_OPTIONS) { sendCors(); server.send(204); return; }
+    if (apMode) {   // captive portal: send every unknown page to the setup page
+      server.sendHeader("Location", "http://192.168.4.1/", true);
+      server.send(302, "text/plain", "");
+      return;
+    }
+    sendError(404, "not found");
+  });
+}
+
+// ---------------- Wi-Fi ----------------
+bool connectWifi() {
+  String ssid = prefs.getString("ssid", "");
+  if (ssid.length() == 0) return false;
+  String pass = prefs.getString("pass", "");
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(hostName);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  Serial.printf("Joining %s", ssid.c_str());
+  uint32_t t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < WIFI_TIMEOUT_MS) {
+    delay(250);
+    Serial.print('.');
+  }
+  Serial.println();
+  return WiFi.status() == WL_CONNECTED;
+}
+
+void startSetupAp() {
+  apMode = true;
+  char apName[32];
+  snprintf(apName, sizeof(apName), "PrismLamp-%s", lampId + 2);
+  WiFi.mode(WIFI_AP_STA);   // STA part lets the setup page scan for networks
+  WiFi.softAP(apName, AP_PASSWORD);
+  dns.start(53, "*", WiFi.softAPIP());
+  Serial.printf("Setup network: %s (password %s), open http://%s\n", apName, AP_PASSWORD,
+                WiFi.softAPIP().toString().c_str());
+}
+
+// ---------------- setup / loop ----------------
+void setup() {
+  Serial.begin(115200);
+  delay(50);
+  pinMode(BOOT_PIN, INPUT_PULLUP);
+
+  uint64_t mac = ESP.getEfuseMac();
+  snprintf(lampId, sizeof(lampId), "%06llx", (unsigned long long)(mac >> 24) & 0xFFFFFFULL);
+
+  prefs.begin("prism", false);
+
+  // Hold BOOT for 3 s at power-up -> forget Wi-Fi
+  if (digitalRead(BOOT_PIN) == LOW) {
+    uint32_t t0 = millis();
+    while (digitalRead(BOOT_PIN) == LOW && millis() - t0 < 3000) delay(10);
+    if (millis() - t0 >= 3000) {
+      prefs.remove("ssid");
+      prefs.remove("pass");
+      Serial.println("Wi-Fi settings cleared");
+    }
+  }
+
+  loadConfig();
+  savedPct = prefs.getFloat("pct", 0);
+  motion.reset(savedPct);
+  servoWrite(motion.position);         // hold the last position from the start
+  motion.arrived_ms = millis();
+
+  if (!connectWifi()) startSetupAp();
+  else Serial.printf("Connected: http://%s  or  http://%s.local\n", WiFi.localIP().toString().c_str(), hostName);
+
+  if (MDNS.begin(hostName)) {
+    MDNS.addService("http", "tcp", 80);
+    MDNS.addService("prismlamp", "tcp", 80);
+    MDNS.addServiceTxt("prismlamp", "tcp", "id", lampId);
+    MDNS.addServiceTxt("prismlamp", "tcp", "fw", FW_VERSION);
+  }
+
+  setupRoutes();
+  server.begin();
+  lastTick = millis();
+}
+
+void loop() {
+  if (apMode) dns.processNextRequest();
+  server.handleClient();
+
+  uint32_t now = millis();
+  if (now - lastTick >= 20) {                       // 50 Hz, same as the servo frame
+    float dt = (now - lastTick) / 1000.0f;
+    lastTick = now;
+    if (motion.moving) {
+      motion.update(dt, cfg, now);
+      servoWrite(motion.position);
+    } else if (servoOn && cfg.release_when_idle && now - motion.arrived_ms > cfg.hold_ms) {
+      servoRelease();                               // ring friction holds the slats; servo goes quiet
+    }
+    if (!motion.moving && fabsf(motion.position - savedPct) > 0.05f) {
+      prefs.putFloat("pct", motion.position);       // save only when a move finishes (flash wear)
+      savedPct = motion.position;
+    }
+  }
+
+  if (restartAt && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
+}

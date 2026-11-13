@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prism Lamp</title>
+  <meta name="description" content="Prism Lamp: a pendant lamp with 24 vertical slats you can turn to any angle from your phone.">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="blobs" aria-hidden="true">
+    <img class="blob b1" src="/img/blob1.webp" alt="">
+    <img class="blob b2" src="/img/blob3.webp" alt="">
+  </div>
+
+  <header class="wrap top">
+    <a class="brand" href="/">prism<span>.</span></a>
+    <nav class="nav">
+      <a href="#konsep" data-i18n="nav_concept">Konsep</a>
+      <a href="#material" class="hide-sm" data-i18n="nav_material">Material</a>
+      <a href="#mekanisme" data-i18n="nav_mech">Mekanisme</a>
+      <a href="#spesifikasi" class="hide-sm" data-i18n="nav_spec">Spesifikasi</a>
+      <div class="lang" role="group" aria-label="Language"><button data-lang="id">ID</button><button data-lang="en">EN</button></div>
+      <a class="btn small solid" href="/app" data-i18n="nav_control">Kontrol</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="wrap hero">
+      <div>
+        <p class="kicker" data-i18n="kicker">Lampu gantung · bilah vertikal · kontrol dari ponsel</p>
+        <h1>Prism Lamp</h1>
+        <p class="lead" data-i18n="lead">Lampu prisma dengan 24 bilah yang bisa diputar ke sudut mana pun.</p>
+        <div class="cta">
+          <a class="btn solid" href="/app"><span data-i18n="cta_control">Buka kontrol</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+          <a class="btn" href="#mekanisme" data-i18n="cta_how">Lihat mekanismenya</a>
+        </div>
+        <div class="rule"></div>
+        <div class="meta">
+          <div><b>210 × 250 mm</b><span data-i18n="meta_size">Dimensi</span></div>
+          <div><b>E27 · A60</b><span data-i18n="meta_bulb">Bohlam</span></div>
+          <div><b>12° – 90°</b><span data-i18n="meta_range">Sudut bilah</span></div>
+        </div>
+      </div>
+      <div class="hero-art">
+        <img class="halo" src="/img/blob2.webp" alt="" aria-hidden="true">
+        <img class="lamp" src="/img/lamp_hero.webp" alt="Prism Lamp on its curved wall arm, glowing through the slats" width="807" height="840">
+      </div>
+    </section>
+
+    <section class="sec" id="konsep">
+      <div class="wrap two">
+        <div>
+          <h2 data-i18n="concept_title">Konsep</h2>
+          <p class="lead" data-i18n="concept_p1"></p>
+          <p data-i18n="concept_p2"></p>
+        </div>
+        <div class="renders">
+          <figure>
+            <img src="/img/render_45_wall.webp" alt="Render: lamp with slats open, light spreading on the wall" loading="lazy" width="900" height="1200">
+            <figcaption><span data-i18n="render_45">Bilah terbuka</span><small data-i18n="render_45_s"></small></figcaption>
+          </figure>
+          <figure>
+            <img src="/img/render_closed_wall.webp" alt="Render: lamp with slats closed, soft dim glow" loading="lazy" width="900" height="1200">
+            <figcaption><span data-i18n="render_closed">Bilah tertutup</span><small data-i18n="render_closed_s"></small></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="wrap demo">
+        <div class="card"><div id="demoView"></div></div>
+        <div>
+          <h2 data-i18n="demo_title">Coba sendiri</h2>
+          <p data-i18n="demo_p"></p>
+          <div class="big-pct"><span id="demoPct">0</span><small>%</small> <small id="demoAng">12°</small></div>
+          <input id="demoRange" type="range" min="0" max="100" value="0" aria-label="Slat opening">
+          <div class="row"><small data-i18n="demo_closed">Tertutup</small><small data-i18n="demo_open">Terbuka</small></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="material">
+      <div class="wrap">
+        <div class="sec-head"><h2 data-i18n="material_title">Material</h2><p data-i18n="material_p"></p></div>
+        <div class="grid4">
+          <div class="card mat"><img src="/img/lamp_closed_vs_open.webp" alt="" loading="lazy" style="object-fit:contain;background:#fff"><h3 data-i18n="mat_petg"></h3><p data-i18n="mat_petg_p"></p></div>
+          <div class="card mat"><img src="/img/render_closed_front.webp" alt="" loading="lazy" style="object-position:center 40%"><h3 data-i18n="mat_board"></h3><p data-i18n="mat_board_p"></p></div>
+          <div class="card mat"><img src="/img/coffee_leather.webp" alt="" loading="lazy"><h3 data-i18n="mat_leather"></h3><p data-i18n="mat_leather_p"></p></div>
+          <div class="card mat"><img src="/img/holder_section.webp" alt="" loading="lazy" style="object-fit:contain;background:#fff"><h3 data-i18n="mat_bulb"></h3><p data-i18n="mat_bulb_p"></p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="mekanisme">
+      <div class="wrap">
+        <div class="sec-head"><h2 data-i18n="mech_title">Mekanisme</h2><p data-i18n="mech_p"></p></div>
+        <div class="two">
+          <div class="plate"><img src="/img/mechanism_plan.webp" alt="Plan view of the drive ring, cranks and servo" loading="lazy" width="1200" height="600"></div>
+          <ol class="steps">
+            <li data-i18n="mech_s1"></li><li data-i18n="mech_s2"></li><li data-i18n="mech_s3"></li><li data-i18n="mech_s4"></li>
+          </ol>
+        </div>
+        <div class="grid4" style="margin-top:28px">
+          <div class="card stat"><b>1</b><span data-i18n="stat_servo">servo</span></div>
+          <div class="card stat"><b>24</b><span data-i18n="stat_slats">bilah</span></div>
+          <div class="card stat"><b>78°</b><span data-i18n="stat_range">rentang sudut</span></div>
+          <div class="card stat"><b>~3 s</b><span data-i18n="stat_time">buka penuh</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="spesifikasi">
+      <div class="wrap two">
+        <h2 data-i18n="spec_title">Spesifikasi</h2>
+        <table class="spec">
+          <tr><td data-i18n="sp_size"></td><td data-i18n="sp_size_v"></td></tr>
+          <tr><td data-i18n="sp_bulb"></td><td data-i18n="sp_bulb_v"></td></tr>
+          <tr><td data-i18n="sp_motor"></td><td data-i18n="sp_motor_v"></td></tr>
+          <tr><td data-i18n="sp_power"></td><td data-i18n="sp_power_v"></td></tr>
+          <tr><td data-i18n="sp_control"></td><td data-i18n="sp_control_v"></td></tr>
+          <tr><td data-i18n="sp_print"></td><td data-i18n="sp_print_v"></td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap" style="padding-top:20px">
+      <div class="band">
+        <div><h2 data-i18n="band_title">Atur cahaya dari ponsel</h2><p data-i18n="band_p"></p></div>
+        <a class="arrow" href="/app" aria-label="Open the control panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <div class="thanks" data-i18n="thanks">Terima kasih</div>
+    <div class="rule"></div>
+    <small data-i18n="course">Latihan Kelompok · MK. Kewirausahaan Kreatif</small>
+  </footer>
+
+  <script src="/js/i18n.js"></script>
+  <script src="/js/slats.js"></script>
+  <script>
+    (function () {
+      const view = PrismSlats.create(document.getElementById("demoView"));
+      const r = document.getElementById("demoRange");
+      const pct = document.getElementById("demoPct"), ang = document.getElementById("demoAng");
+      let shown = 0, goal = 0, raf = 0;
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      function draw(v) { view.set(v); pct.textContent = Math.round(v); ang.textContent = Math.round(PrismSlats.pctToAngle(v)) + "°"; }
+      function step() {   // follow the slider at the lamp's real speed (33 %/s)
+        const d = goal - shown, s = 33 / 60;
+        shown = Math.abs(d) <= s ? goal : shown + Math.sign(d) * s;
+        draw(shown);
+        raf = shown === goal ? 0 : requestAnimationFrame(step);
+      }
+      r.addEventListener("input", () => { goal = +r.value; if (reduce) { shown = goal; draw(goal); } else if (!raf) raf = requestAnimationFrame(step); });
+      draw(0);
+    })();
+  </script>
+</body>
+</html>

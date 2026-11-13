@@ -1,0 +1,8 @@
+simulator/lamp_sim
+tests/core_dump
+webapp/data/
+**/__pycache__/
+*.log
+.DS_Store
+sim_prefs.txt*
+servo_log.csv

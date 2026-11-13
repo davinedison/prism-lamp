@@ -1,0 +1,40 @@
+# Prism Lamp server side.
+#
+#   docker compose up -d                          -> web app on http://localhost:8080
+#   docker compose --profile demo up -d           -> + two demo lamps (real firmware, simulated servo)
+#
+# Real lamps: add them in the web app ("Add lamp" -> 192.168.x.x or name.local), or list them here:
+#   LAMPS=192.168.1.50,prism-lamp-b2c3.local docker compose up -d
+# Automatic discovery (mDNS) needs the container on the host network (Linux only):
+#   uncomment `network_mode: host` below and remove `ports:`.
+services:
+  web:
+    build: ./webapp
+    image: ghcr.io/${GITHUB_OWNER:-davinedison}/prism-lamp-web:latest
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    environment:
+      LAMPS: ${LAMPS:-}
+    volumes:
+      - prism-data:/data
+    restart: unless-stopped
+    # network_mode: host
+
+  lamp-demo-1:
+    profiles: ["demo"]
+    build: { context: ., dockerfile: simulator/Dockerfile }
+    image: ghcr.io/${GITHUB_OWNER:-davinedison}/prism-lamp-sim:latest
+    environment:
+      LAMP_NAME: Kamar Tidur
+    restart: unless-stopped
+
+  lamp-demo-2:
+    profiles: ["demo"]
+    image: ghcr.io/${GITHUB_OWNER:-davinedison}/prism-lamp-sim:latest
+    depends_on: [lamp-demo-1]
+    environment:
+      LAMP_NAME: Ruang Tamu
+    restart: unless-stopped
+
+volumes:
+  prism-data:
