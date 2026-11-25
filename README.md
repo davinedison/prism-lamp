@@ -56,6 +56,7 @@ Without Docker: `cd webapp && node server.js` (Node 20+). Environment: `PORT` (8
    | USB-C breakout + | servo red **and** ESP32 5V/VIN |
    | USB-C breakout − | servo brown **and** ESP32 GND |
    | ESP32 GPIO 18 | servo orange (signal) |
+   | ESP32 GPIO 27 (D27) + a GND pin | Wi-Fi reset wires: a jumper on each, free ends left apart |
    | 470 µF capacitor | across servo + and − |
 
    Use the **180° MG90S**, not the 360° "continuous" one.
@@ -66,7 +67,10 @@ Without Docker: `cd webapp && node server.js` (Node 20+). Environment: `PORT` (8
 5. **Calibrate:** in the web app, open **Settings** on the lamp card and move **Servo centre calibration**
    until the horn pin sits in the ring slot without pushing (the servo follows live). Tick **Reverse direction**
    if Open closes the slats.
-6. **Forget Wi-Fi:** hold the **BOOT** button while plugging in power, for 3 s.
+6. **Forget Wi-Fi:** join the two reset wires (D27 and GND) for **5 s** while the lamp runs (firmware 1.1.0+).
+   The saved network is erased and the lamp restarts into its setup network; separate the wires afterwards.
+   It fires once per joining (wires left joined don't loop). Holding the DevKit's **BOOT** button for 3 s while
+   plugging in power also works.
 7. **Upload new firmware:**
    1. Unplug the power bank.
    2. Remove the top lid; the ESP32 comes with it.

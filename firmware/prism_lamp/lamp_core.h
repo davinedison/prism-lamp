@@ -13,7 +13,7 @@
 
 namespace prism {
 
-static const char* FW_VERSION = "1.0.0";
+static const char* FW_VERSION = "1.1.0";
 
 // Horn angle from vertical (deg) at 0, 5, 10 ... 100 % open (slats 12 -> 90 deg).
 // Generated from cad_v2/lamp_prism.py (12 mm horn hole, 6 mm cranks).

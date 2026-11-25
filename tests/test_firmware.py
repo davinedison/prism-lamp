@@ -75,10 +75,10 @@ def free_port():
 class Lamp:
     """One simulated lamp = the real firmware binary with its own 'flash' file and servo log."""
 
-    def __init__(self, wifi="ok", boot_held=False):
+    def __init__(self, wifi="ok", boot_held=False, reset_press=None):
         self.dir = tempfile.mkdtemp(prefix="lampsim_")
         self.port = free_port()
-        self.wifi, self.boot_held = wifi, boot_held
+        self.wifi, self.boot_held, self.reset_press = wifi, boot_held, reset_press
         self.proc = None
         self.start()
 
@@ -88,6 +88,8 @@ class Lamp:
                  SIM_SERVO_LOG=os.path.join(self.dir, "servo.csv"), SIM_WIFI=self.wifi)
         if self.boot_held:
             e["SIM_BOOT_HELD"] = "1"
+        if self.reset_press:                       # (from_ms, to_ms) the GPIO27 reset button is held
+            e["SIM_RESET_PRESS"] = "%d,%d" % self.reset_press
         return e
 
     def start(self):
@@ -279,6 +281,49 @@ class FirstStartAndWifi(unittest.TestCase):
             lamp.reboot()
             self.assertEqual(lamp.state()["mode"], "setup")
             self.assertNotIn("prism.ssid", read(os.path.join(lamp.dir, "prefs.txt")))
+        finally:
+            lamp.close()
+
+
+    def test_reset_wires_joined_5s_while_running_forgets_wifi(self):
+        lamp = provisioned_lamp()
+        try:
+            lamp.reset_press = (1500, 7500)          # pressed 1.5 s after power-up, held 6 s
+            lamp.reboot()
+            self.assertEqual(lamp.state()["mode"], "wifi")      # still working while held
+            self.assertEqual(lamp.proc.wait(timeout=15), 3)     # firmware restarts itself
+            self.assertNotIn("prism.ssid", read(os.path.join(lamp.dir, "prefs.txt")))
+            lamp.reset_press = None
+            lamp.start()
+            self.assertEqual(lamp.state()["mode"], "setup")
+        finally:
+            lamp.close()
+
+    def test_reset_wires_left_joined_reset_once_then_no_loop(self):
+        lamp = provisioned_lamp()
+        try:
+            lamp.reset_press = (1500, 600000)        # wires joined 1.5 s after power-up and left joined
+            lamp.reboot()
+            self.assertEqual(lamp.proc.wait(timeout=15), 3)     # one reset
+            self.assertNotIn("prism.ssid", read(os.path.join(lamp.dir, "prefs.txt")))
+            lamp.reset_press = (0, 600000)           # still joined from the moment it powers up again
+            lamp.start()
+            self.assertEqual(lamp.state()["mode"], "setup")
+            time.sleep(7.0)                          # longer than the 5 s hold: must NOT restart again
+            self.assertIsNone(lamp.proc.poll())
+            self.assertEqual(lamp.state()["mode"], "setup")
+        finally:
+            lamp.close()
+
+    def test_reset_wires_joined_briefly_does_nothing(self):
+        lamp = provisioned_lamp()
+        try:
+            lamp.reset_press = (1000, 3000)          # 2 s is not long enough
+            lamp.reboot()
+            time.sleep(4.0)
+            self.assertIsNone(lamp.proc.poll())
+            self.assertEqual(lamp.state()["mode"], "wifi")
+            self.assertIn("prism.ssid", read(os.path.join(lamp.dir, "prefs.txt")))
         finally:
             lamp.close()
 

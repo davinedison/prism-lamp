@@ -6,7 +6,10 @@
     - MG90S servo (180 deg, NOT the 360 / continuous version)
         signal -> GPIO 18, red -> 5 V (USB-C breakout +), brown -> GND (breakout -)
     - 470 uF capacitor across servo + and -
-    - BOOT button (GPIO 0, on the DevKit): hold it while powering on for 3 s to forget Wi-Fi
+    - Wi-Fi reset wires (inside the top lid): a jumper on GPIO 27 (D27) and a jumper on GND, left apart.
+        Join them for 5 s at any time -> saved Wi-Fi is erased and the lamp restarts into its setup network.
+        It fires once per joining: the wires can stay joined through the restart; separate them afterwards.
+        (Holding the DevKit's BOOT button for 3 s while powering on still erases Wi-Fi too.)
 
   First start
     No Wi-Fi saved -> the lamp opens its own network "PrismLamp-XXXX" (password: prismlamp).
@@ -38,6 +41,9 @@ using namespace prism;
 // ---------------- pins / constants ----------------
 static const int SERVO_PIN = 18;
 static const int BOOT_PIN = 0;
+static const int RESET_PIN = 27;                    // v1.1: Wi-Fi reset wires (join D27 to GND)
+static const uint32_t RESET_HOLD_MS = 5000;         // how long they must stay joined
+static const uint32_t BOOT_HOLD_MS = 3000;          // BOOT button hold at power-up
 static const char* AP_PASSWORD = "prismlamp";      // setup network password (8+ chars)
 static const uint32_t WIFI_TIMEOUT_MS = 20000;
 
@@ -57,8 +63,33 @@ bool servoOn = false;
 uint32_t lastTick = 0;
 uint32_t restartAt = 0;
 float savedPct = -1;
+uint32_t resetDownAt = 0;   // when the reset wires were joined (0 = apart)
+bool resetArmed = false;    // only armed after the wires have been seen apart (so joined wires fire once)
 
 // ---------------- helpers ----------------
+bool resetPressed() { return digitalRead(RESET_PIN) == LOW || digitalRead(BOOT_PIN) == LOW; }
+
+void forgetWifi() {
+  prefs.remove("ssid");
+  prefs.remove("pass");
+  Serial.println("Wi-Fi settings cleared");
+}
+
+// Reset wires while running: joined for RESET_HOLD_MS -> forget Wi-Fi and restart into setup mode.
+// Fires once per joining: after a reset (or if they are already joined at power-up) it waits until the wires
+// are apart again before it can fire, so wires left joined don't cause a restart loop.
+void checkResetButton(uint32_t now) {
+  if (!resetPressed()) { resetDownAt = 0; resetArmed = true; return; }
+  if (!resetArmed) return;
+  if (resetDownAt == 0) { resetDownAt = now ? now : 1; return; }
+  uint32_t held = now - resetDownAt;
+  if (held >= RESET_HOLD_MS && !restartAt) {
+    Serial.println("Reset button held: forgetting Wi-Fi");
+    forgetWifi();
+    restartAt = now + 200;
+  }
+}
+
 void slugify(const char* in, char* out, size_t cap) {
   size_t n = 0;
   bool dash = false;
@@ -304,21 +335,19 @@ void setup() {
   Serial.begin(115200);
   delay(50);
   pinMode(BOOT_PIN, INPUT_PULLUP);
+  pinMode(RESET_PIN, INPUT_PULLUP);
 
   uint64_t mac = ESP.getEfuseMac();
   snprintf(lampId, sizeof(lampId), "%06llx", (unsigned long long)(mac >> 24) & 0xFFFFFFULL);
 
   prefs.begin("prism", false);
 
-  // Hold BOOT for 3 s at power-up -> forget Wi-Fi
+  // Hold BOOT for 3 s at power-up -> forget Wi-Fi. (The reset wires are NOT checked here: if they are still
+  // joined from a reset just done, the lamp must simply start; checkResetButton waits until they're apart.)
   if (digitalRead(BOOT_PIN) == LOW) {
     uint32_t t0 = millis();
-    while (digitalRead(BOOT_PIN) == LOW && millis() - t0 < 3000) delay(10);
-    if (millis() - t0 >= 3000) {
-      prefs.remove("ssid");
-      prefs.remove("pass");
-      Serial.println("Wi-Fi settings cleared");
-    }
+    while (digitalRead(BOOT_PIN) == LOW && millis() - t0 < BOOT_HOLD_MS) delay(10);
+    if (millis() - t0 >= BOOT_HOLD_MS) forgetWifi();
   }
 
   loadConfig();
@@ -347,6 +376,7 @@ void loop() {
   server.handleClient();
 
   uint32_t now = millis();
+  checkResetButton(now);
   if (now - lastTick >= 20) {                       // 50 Hz, same as the servo frame
     float dt = (now - lastTick) / 1000.0f;
     lastTick = now;

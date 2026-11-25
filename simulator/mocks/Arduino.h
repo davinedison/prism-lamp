@@ -42,6 +42,12 @@ inline int digitalRead(int pin) {
   // SIM_BOOT_HELD=1 -> BOOT (GPIO0) reads LOW for the first 3.5 s
   const char* e = getenv("SIM_BOOT_HELD");
   if (pin == 0 && e && e[0] == '1' && millis() < 3500) return LOW;
+  // SIM_RESET_PRESS="from_ms,to_ms" -> the Wi-Fi reset button (GPIO27) reads LOW in that window
+  const char* r = getenv("SIM_RESET_PRESS");
+  if (pin == 27 && r) {
+    unsigned long a = 0, b = 0;
+    if (sscanf(r, "%lu,%lu", &a, &b) == 2 && millis() >= a && millis() < b) return LOW;
+  }
   return HIGH;
 }
 
