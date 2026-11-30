@@ -71,7 +71,7 @@
       <div class="view"></div>
       <div class="row" style="align-items:flex-end">
         <div class="big-pct" style="font-size:64px"><span class="pct">0</span><small>%</small></div>
-        <small class="ang" style="color:var(--muted)"></small>
+        <small class="ang" style="color:var(--muted)"></small> <small class="us-live" style="color:var(--muted)"></small>
       </div>
       <input type="range" min="0" max="100" step="1" class="slider" aria-label="Slat opening">
       <div class="presets">
@@ -91,6 +91,29 @@
             <input type="range" class="s-speed" min="10" max="60" step="1"></label>
           <label class="check"><input type="checkbox" class="s-dir"> <span data-i18n="reverse">Balik arah</span></label>
           <label class="check"><input type="checkbox" class="s-rel"> <span data-i18n="release">Lepas servo saat diam</span></label>
+          <div class="tune">
+            <span class="t-head"><span data-i18n="tune_t">Posisi servo</span>
+              <input type="number" class="field t-us-n" min="-4.3" max="189.7" step="0.1" inputmode="decimal" aria-label="Servo angle in degrees"> °</span>
+            <small class="host" data-i18n="tune_p"></small>
+            <input type="range" class="t-us" min="-4.3" max="189.7" step="0.1" aria-label="Servo angle">
+            <div class="t-read" aria-live="polite"></div>
+            <small class="host" data-i18n="read_note"></small>
+            <div class="row tune-steps">
+              <button class="btn small" data-step="-10">−10°</button><button class="btn small" data-step="-1">−1°</button>
+              <button class="btn small" data-step="-0.1">−0.1</button><button class="btn small" data-step="0.1">+0.1</button>
+              <button class="btn small" data-step="1">+1°</button><button class="btn small" data-step="10">+10°</button>
+            </div>
+            <div class="row">
+              <button class="btn small solid" data-set="closed_us" data-i18n="set_closed">Ini posisi tutup</button>
+              <button class="btn small solid" data-set="open_us" data-i18n="set_open">Ini posisi buka</button>
+            </div>
+            <small class="host t-cur"></small>
+            <div class="row">
+              <button class="btn small" data-try="0" data-i18n="try_closed">Coba tutup</button>
+              <button class="btn small" data-try="100" data-i18n="try_open">Coba buka</button>
+              <button class="btn small" data-tune-clear data-i18n="tune_clear">Hapus posisi</button>
+            </div>
+          </div>
           <div class="err s-err"></div>
           <div class="row">
             <button class="btn small" data-remove data-i18n="remove">Hapus</button>

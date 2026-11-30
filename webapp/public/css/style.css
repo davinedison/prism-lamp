@@ -193,3 +193,13 @@ dialog p { color: var(--muted); margin: 0 0 18px; font-size: 15px; }
   .meta { gap: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .dot.moving::before { animation: none; } }
+/* servo tuning (settings panel) */
+.tune { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.tune .row { justify-content: flex-start; gap: 6px; }
+.tune-steps .btn { flex: 1; min-width: 0; padding-left: 0; padding-right: 0; }
+.tune input[type=range] { width: 100%; }
+.t-read { font-variant-numeric: tabular-nums; font-weight: 600; }
+.t-read.warn { color: #b4412b; }
+.t-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.t-us-n { width: 96px; padding: 6px 10px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.us-live { font-variant-numeric: tabular-nums; }

@@ -22,6 +22,7 @@ class Preferences {
   void putFloat(const char* k, float v) { char b[32]; snprintf(b, sizeof(b), "%.4f", v); set(k, b); }
   void putBool(const char* k, bool v) { set(k, v ? "1" : "0"); }
   void putString(const char* k, const char* v) { set(k, v); }
+  bool isKey(const char* k) { return get(k) != nullptr; }
   bool remove(const char* k) { bool had = kv_.erase(key(k)) > 0; save(); return had; }
   int writes() const { return writes_; }
 

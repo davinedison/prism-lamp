@@ -83,6 +83,8 @@ struct SerialMock {
   void print(const char* s) { fputs(s, stderr); }
   void print(char c) { fputc(c, stderr); }
   void println(const char* s = "") { fprintf(stderr, "%s\n", s); }
+  int available() { return 0; }   // no serial input in the simulator
+  int read() { return -1; }
 };
 inline SerialMock Serial;
 

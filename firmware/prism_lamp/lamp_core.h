@@ -13,18 +13,18 @@
 
 namespace prism {
 
-static const char* FW_VERSION = "1.1.0";
+static const char* FW_VERSION = "1.4.1";
 
 // Horn angle from vertical (deg) at 0, 5, 10 ... 100 % open (slats 12 -> 90 deg).
-// Generated from cad_v2/lamp_prism.py (12 mm horn hole, 6 mm cranks).
+// Generated from cad_v2/lamp_prism.py v2.8 (servo arm 8 mm instead of 12: more push, the horn swings ~64 deg).
 static const float HORN_TABLE[21] = {
-    18.904f, 17.358f, 15.710f, 13.968f, 12.143f, 10.243f, 8.279f, 6.261f, 4.202f, 2.111f, 0.000f,
-    -2.118f, -4.233f, -6.331f, -8.401f, -10.431f, -12.408f, -14.322f, -16.160f, -17.911f, -19.564f};
+    31.285f, 28.565f, 25.716f, 22.755f, 19.696f, 16.552f, 13.336f, 10.061f, 6.738f, 3.381f, 0.000f,
+    -3.393f, -6.785f, -10.166f, -13.522f, -16.841f, -20.109f, -23.313f, -26.438f, -29.468f, -32.385f};
 
-// Hard stops in the ring are at slat 11 deg (horn +19.28) and 92 deg (horn -20.37).
+// Hard stops in the ring are at slat 11 deg (horn +31.96) and 92 deg (horn -33.83).
 // Never command the horn past these minus a small margin, even with odd calibration.
-static const float HORN_LIMIT_POS = 19.1f;
-static const float HORN_LIMIT_NEG = -20.2f;
+static const float HORN_LIMIT_POS = 31.8f;
+static const float HORN_LIMIT_NEG = -33.6f;
 
 // MG90S / SG90: 500..2400 us covers ~180 deg.
 static const float US_PER_DEG = (2400.0f - 500.0f) / 180.0f;
@@ -36,9 +36,33 @@ struct Config {
   float accel = 120.0f;     // % per second^2 (soft start / stop)
   uint32_t hold_ms = 1500;  // keep driving the servo this long after arriving, then release it
   bool release_when_idle = true;
+  // v1.2: your own end positions, found by moving the servo by hand in the web app. 0 = not set
+  // (then center_us/dir + the CAD table are used). When both are set, 0 % = closed_us and 100 % = open_us,
+  // with the same in-between curve as the CAD table, so the slats still move evenly.
+  int closed_us = 0;
+  int open_us = 0;
 };
 
+static const int PULSE_MIN = 500, PULSE_MAX = 2500;   // what the servo library accepts
+
+
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+// v1.3: servo angle in degrees, the same as plain Arduino code: servo.attach(pin); servo.write(deg)
+// maps 0..180 deg onto 544..2400 us (so 90 deg = 1472 us). Used for tuning, the API and the serial log.
+static const float DEG_US_0 = 544.0f, DEG_US_180 = 2400.0f;
+inline float usToDeg(float us) {
+  float d = (us - DEG_US_0) * 180.0f / (DEG_US_180 - DEG_US_0);
+  float r = roundf(d);
+  return (r - d >= 0.0f && r - d < 0.1f) ? r : d;   // servo.write rounds down: 904 us shows as 35.0, not 34.9
+}
+// rounds down like the library's map(), so whole degrees give exactly what servo.write(deg) sends (35 -> 904 us).
+// v1.4.1: not limited to 0-180 any more: anything the servo library accepts, 500-2500 us = about -4.3 to 189.7 deg
+static const float DEG_MIN = -4.3f, DEG_MAX = 189.7f;
+inline int degToUs(float deg) {
+  int us = (int)floorf(DEG_US_0 + deg * (DEG_US_180 - DEG_US_0) / 180.0f + 1e-3f);
+  return us < PULSE_MIN ? PULSE_MIN : (us > PULSE_MAX ? PULSE_MAX : us);
+}
 
 inline float hornForPercent(float pct) {
   pct = clampf(pct, 0.0f, 100.0f);
@@ -48,7 +72,15 @@ inline float hornForPercent(float pct) {
   return HORN_TABLE[i] + f * (HORN_TABLE[i + 1] - HORN_TABLE[i]);
 }
 
+inline bool hasEndpoints(const Config& c) { return c.closed_us > 0 && c.open_us > 0 && c.closed_us != c.open_us; }
+
 inline int pulseForPercent(float pct, const Config& c) {
+  if (hasEndpoints(c)) {
+    float h0 = HORN_TABLE[0], h1 = HORN_TABLE[20];
+    float s = (hornForPercent(pct) - h0) / (h1 - h0);   // 0..1, same shape as the CAD curve
+    float us = c.closed_us + s * (c.open_us - c.closed_us);
+    return (int)lroundf(clampf(us, (float)PULSE_MIN, (float)PULSE_MAX));
+  }
   float horn = clampf(hornForPercent(pct), HORN_LIMIT_NEG, HORN_LIMIT_POS);
   float us = c.center_us + c.dir * horn * US_PER_DEG;
   return (int)lroundf(clampf(us, 500.0f, 2500.0f));

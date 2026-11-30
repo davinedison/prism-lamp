@@ -171,12 +171,14 @@ def setUpModule():
     subprocess.run(["c++", "-std=c++17", "-O2", "-o", CORE_BIN, os.path.join(HERE, "core_dump.cpp")], check=True)
 
 
-def provisioned_lamp(**kw):
+def provisioned_lamp(cad=True, **kw):
     """A lamp that already has Wi-Fi saved (goes through the real setup flow once)."""
     lamp = Lamp(**kw)
     lamp.req("/api/wifi", {"ssid": "HomeNet", "password": "secret123", "name": "Test Lamp"})
     lamp.proc.wait(timeout=5)          # firmware restarts itself after saving
     lamp.start()
+    if cad:                             # most tests check the CAD kinematics, not the measured 90/35 deg ends
+        lamp.req("/api/config", {"closed_us": 0, "open_us": 0})
     return lamp
 
 
@@ -328,6 +330,54 @@ class FirstStartAndWifi(unittest.TestCase):
             lamp.close()
 
 
+class MeasuredEnds(unittest.TestCase):
+    """v1.3.1: a new lamp uses the ends measured on the real lamp: closed at servo 90 deg, open at 35 deg."""
+
+    def test_new_lamp_closes_at_90_and_opens_at_35_degrees(self):
+        lamp = provisioned_lamp(cad=False)
+        try:
+            c = lamp.req("/api/config")
+            self.assertEqual((c["closed_deg"], c["open_deg"]), (90.0, 35.0))
+            lamp.open(100)
+            lamp.wait_still()
+            self.assertEqual(lamp.state()["angle"], 35.0)
+            self.assertEqual(lamp.pulses()[-1][1], 904)          # = servo.write(35)
+            lamp.open(0)
+            lamp.wait_still()
+            self.assertEqual(lamp.pulses()[-1][1], 1472)
+            lamp.open(50)                            # in between: the CAD curve shape, between the two ends
+            lamp.wait_still()
+            self.assertTrue(35.0 < lamp.state()["angle"] < 90.0)
+            lamp.req("/api/config", {"closed_deg": 85, "open_deg": 40})
+            c = lamp.req("/api/config", {"reset_ends": True})   # back to the measured defaults
+            self.assertEqual((c["closed_deg"], c["open_deg"]), (90.0, 35.0))
+        finally:
+            lamp.close()
+
+    def test_reverse_direction_swaps_the_ends(self):
+        """v1.3.3: "Reverse direction" used to do nothing once ends were set; now it swaps closed and open."""
+        lamp = provisioned_lamp(cad=False)
+        try:
+            c = lamp.req("/api/config", {"dir": -1})
+            self.assertEqual((c["dir"], c["closed_deg"], c["open_deg"]), (-1, 35.0, 90.0))
+            lamp.open(100)
+            lamp.wait_still()
+            self.assertEqual(lamp.pulses()[-1][1], 1472)        # open is now servo 90 deg
+            c = lamp.req("/api/config", {"dir": -1, "speed": 40})   # web app re-sends dir on every save: no swap
+            self.assertEqual((c["closed_deg"], c["open_deg"]), (35.0, 90.0))
+            lamp.req("/api/config", {"closed_deg": 30, "open_deg": 95})   # tuned ends swap too
+            c = lamp.req("/api/config", {"dir": 1})
+            self.assertEqual((c["dir"], c["closed_deg"], c["open_deg"]), (1, 95.0, 30.0))
+            lamp.req("/api/config", {"dir": -1})
+            c = lamp.req("/api/config", {"reset_ends": True})   # reversed defaults
+            self.assertEqual((c["closed_deg"], c["open_deg"]), (35.0, 90.0))
+            lamp.reboot()                                       # survives a restart
+            c = lamp.req("/api/config")
+            self.assertEqual((c["dir"], c["closed_deg"], c["open_deg"]), (-1, 35.0, 90.0))
+        finally:
+            lamp.close()
+
+
 class Movement(unittest.TestCase):
     def setUp(self):
         self.lamp = provisioned_lamp()
@@ -363,6 +413,7 @@ class Movement(unittest.TestCase):
         self.assertTrue(all(b >= a - 0.3 for a, b in zip(angles, angles[1:])), "slats must open monotonically")
         self.assertTrue(2.8 <= dur <= 4.0, dur)
         self.assertLess(max(jumps), 2.5)        # no jerks: <= ~1 frame of top speed
+        self.assertGreater(len(p), 100)         # fine PWM steps (a 10-bit timer gives only ~20 distinct pulses)
         self.assertLess(wall, 5)
         self.assertAlmostEqual(angles[-1], OPEN, delta=0.4)
 
@@ -423,7 +474,7 @@ class Movement(unittest.TestCase):
         self.assertAlmostEqual(s["position"], 64, delta=0.06)
         first = self.lamp.pulses(self.lamp.boot_mark)[0][1]
         self.assertAlmostEqual(slat_from_us(first), expected_slat(64), delta=0.6)   # holds 64 %, no snap to 0
-        self.assertLessEqual(writes, 4 + 1)     # wifi setup (ssid, pass, name) + 1 per finished move
+        self.assertLessEqual(writes, 4 + 1 + 2) # wifi setup (ssid, pass, name) + CAD-mode ends (2) + 1 per finished move
 
     def test_flash_written_once_per_move_not_per_request(self):
         w0 = self.lamp.flash_writes()
@@ -470,6 +521,75 @@ class Movement(unittest.TestCase):
         self.lamp.reboot()                       # calibration survives a reboot
         c = self.lamp.req("/api/config")
         self.assertEqual((c["center_us"], c["dir"]), (2000, -1))
+
+    def test_tuning_by_hand_then_save_closed_and_open(self):
+        mark = len(self.lamp.servo_log())
+        st = self.lamp.req("/api/servo", {"us": 1650})          # hold the servo at a raw pulse
+        self.assertTrue(st["manual"])
+        self.assertEqual(st["pulse_us"], 1650)
+        self.assertEqual(self.lamp.pulses(mark)[-1][1], 1650)
+        self.assertEqual(self.lamp.req("/api/servo", {"us": 99999})["pulse_us"], 2500)   # clamped
+        self.lamp.req("/api/servo", {"us": 1650})
+        mark = len(self.lamp.servo_log())
+        c = self.lamp.req("/api/config", {"closed_us": 1650})   # saving doesn't make the servo jump
+        self.assertEqual(c["closed_us"], 1650)
+        time.sleep(0.2)
+        self.assertTrue(all(v == 1650 for _, v in self.lamp.pulses(mark)))
+        self.lamp.req("/api/servo", {"us": 1210})
+        self.lamp.req("/api/config", {"open_us": 1210})
+        self.lamp.open(100)                                     # back to normal control
+        s = self.lamp.wait_still()
+        self.assertFalse(s["manual"])
+        self.assertEqual(self.lamp.pulses()[-1][1], 1210)
+        self.lamp.open(0)
+        self.lamp.wait_still()
+        self.assertEqual(self.lamp.pulses()[-1][1], 1650)
+        self.lamp.open(50)                                      # in between: same curve as the CAD table
+        self.lamp.wait_still()
+        us50 = self.lamp.pulses()[-1][1]
+        self.assertTrue(1210 < us50 < 1650)
+        self.lamp.reboot()                                      # survives a reboot
+        c = self.lamp.req("/api/config")
+        self.assertEqual((c["closed_us"], c["open_us"]), (1650, 1210))
+        c = self.lamp.req("/api/config", {"closed_us": 0, "open_us": 0})   # cleared -> CAD table again
+        self.assertEqual((c["closed_us"], c["open_us"]), (0, 0))
+        self.lamp.open(100)
+        self.lamp.wait_still()
+        self.assertAlmostEqual(slat_from_us(self.lamp.pulses()[-1][1]), OPEN, delta=0.6)
+
+    def test_serial_log_shows_where_the_servo_is_told_to_be(self):
+        self.lamp.open(60)
+        self.lamp.wait_still()
+        self.lamp.req("/api/servo", {"us": 1555})
+        time.sleep(0.1)
+        log = read(os.path.join(self.lamp.dir, "serial.log"))
+        self.assertRegex(log, r"Move: [0-9.]+ % -> 60\.0 %  \([0-9.]+ -> [0-9.]+ deg\)")
+        self.assertRegex(log, r"Servo moving: [0-9.]+ deg \(\d+ us\)  \|  [0-9.]+ % open \(target 60\.0 %\)")
+        self.assertRegex(log, r"Servo arrived: [0-9.]+ deg \(\d+ us\)  \|  60\.0 % open")
+        self.assertIn("Servo set: 98.0 deg (1555 us)", log)
+        self.assertIn("[set by hand]", log)
+
+    def test_servo_angle_in_degrees_like_servo_write(self):
+        st = self.lamp.req("/api/servo", {"deg": 90})            # servo.write(90) = 1472 us
+        self.assertEqual((st["pulse_us"], st["angle"]), (1472, 90.0))
+        self.assertEqual(self.lamp.req("/api/servo", {"deg": 0})["pulse_us"], 544)
+        self.assertEqual(self.lamp.req("/api/servo", {"deg": 250})["pulse_us"], 2500)   # v1.4.1: clamped to 500-2500 us
+        self.assertEqual(self.lamp.req("/api/servo", {"deg": 185})["pulse_us"], 2451)   # past servo.write's 180
+        self.assertEqual(self.lamp.req("/api/servo", {"deg": -4})["pulse_us"], 502)
+        c = self.lamp.req("/api/config", {"closed_deg": 120, "open_deg": 60})
+        self.assertEqual((c["closed_us"], c["open_us"], c["closed_deg"], c["open_deg"]), (1781, 1162, 120.0, 60.0))
+        self.lamp.open(0)
+        self.lamp.wait_still()
+        self.assertEqual(self.lamp.pulses()[-1][1], 1781)
+        c = self.lamp.req("/api/config", {"closed_deg": -1, "open_deg": -1})
+        self.assertEqual((c["closed_us"], c["open_us"]), (0, 0))
+
+    def test_tuning_ends_on_stop_and_bad_input_is_rejected(self):
+        self.lamp.req("/api/servo", {"us": 1400})
+        code, _, _ = self.lamp.req("/api/servo", {"us": "abc"}, raw=True)
+        self.assertEqual(code, 400)
+        s = self.lamp.req("/api/stop", {})
+        self.assertFalse(s["manual"])
 
     def test_cors_and_preflight(self):
         code, hdr, _ = self.lamp.req("/api/open", method="OPTIONS", raw=True)

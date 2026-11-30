@@ -33,7 +33,7 @@ before(async () => {
   webPort = await freePort();
   fs.writeFileSync(path.join(tmp, "prefs.txt"), "prism.ssid\tHomeNet\nprism.name\tTest Lamp\n");
   lampProc = spawn(SIM, [], { env: { ...process.env, SIM_PORT: String(lampPort), SIM_BIND: "127.0.0.1", SIM_PREFS: path.join(tmp, "prefs.txt"), SIM_SERVO_LOG: path.join(tmp, "servo.csv") }, stdio: "ignore" });
-  webProc = spawn(process.execPath, [path.join(ROOT, "webapp", "server.js")], { env: { ...process.env, PORT: String(webPort), DATA_DIR: path.join(tmp, "data"), LAMP_TIMEOUT_MS: "800", DISCOVER_MS: "300" }, stdio: "ignore" });
+  webProc = spawn(process.execPath, [path.join(ROOT, "webapp", "server.js")], { env: { ...process.env, PORT: String(webPort), DATA_DIR: path.join(tmp, "data"), LAMP_TIMEOUT_MS: "800", DISCOVER_MS: "300", AUTO_ADOPT: "0" }, stdio: "ignore" });
   base = `http://127.0.0.1:${webPort}`;
   await waitFor(`http://127.0.0.1:${lampPort}/api/state`);
   await waitFor(base + "/api/health");
@@ -121,6 +121,28 @@ test("config round-trip and rename", async () => {
   assert.equal(list[0].name, "Kamar");
   const p = await j(`/api/lamps/${lampId}`, { method: "PATCH", body: { name: "Ruang Tamu" } });
   assert.equal(p.data.name, "Ruang Tamu");
+});
+
+test("servo tuning: move by hand, save closed and open, clear", async () => {
+  let r = await j(`/api/lamps/${lampId}/servo`, { method: "POST", body: { us: 1620 } });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.pulse_us, 1620);
+  assert.equal(r.data.manual, true);
+  assert.equal((await j(`/api/lamps/${lampId}/servo`, { method: "POST", body: { us: "x" } })).status, 400);
+  r = await j(`/api/lamps/${lampId}/servo`, { method: "POST", body: { deg: 90 } });   // like servo.write(90)
+  assert.equal(r.data.pulse_us, 1472);
+  assert.equal(r.data.angle, 90);
+  r = await j(`/api/lamps/${lampId}/config`, { method: "POST", body: { closed_deg: 120 } });
+  assert.equal(r.data.closed_us, 1781);
+  r = await j(`/api/lamps/${lampId}/config`, { method: "POST", body: { closed_deg: -1 } });
+  assert.equal(r.data.closed_us, 0);
+  r = await j(`/api/lamps/${lampId}/config`, { method: "POST", body: { closed_us: 1620, open_us: 99999 } });
+  assert.equal(r.data.closed_us, 1620);
+  assert.equal(r.data.open_us, 2500);
+  r = await j(`/api/lamps/${lampId}/config`, { method: "POST", body: { closed_us: 0, open_us: 0 } });
+  assert.deepEqual([r.data.closed_us, r.data.open_us], [0, 0]);
+  r = await j(`/api/lamps/${lampId}/stop`, { method: "POST" });
+  assert.equal(r.data.manual, false);
 });
 
 test("offline lamp is reported, not a crash", async () => {

@@ -1,5 +1,5 @@
 // Prism Lamp web app: landing page + control panel + a small API that talks to the lamps on the LAN.
-// Zero npm dependencies (Node 20+). Run: node server.js   (PORT, DATA_DIR, LAMPS, ALLOW_ANY_HOST)
+// Zero npm dependencies (Node 20+). Run: node server.js   (PORT, DATA_DIR, LAMPS, ALLOW_ANY_HOST, AUTO_ADOPT, ADOPT_EVERY_MS)
 "use strict";
 const http = require("node:http");
 const fs = require("node:fs");
@@ -14,6 +14,14 @@ const PUBLIC = path.join(__dirname, "public");
 const LAMP_TIMEOUT_MS = Number(process.env.LAMP_TIMEOUT_MS || 2500);
 const ALLOW_ANY_HOST = process.env.ALLOW_ANY_HOST === "1";
 const STORE = path.join(DATA_DIR, "lamps.json");
+const IGNORED_STORE = path.join(DATA_DIR, "ignored.json");   // lamps the user removed: never auto-added again
+// Auto-adopt: look for new lamps on the network (mDNS) every ADOPT_EVERY_MS and add them by themselves.
+const AUTO_ADOPT = process.env.AUTO_ADOPT !== "0";
+const ADOPT_EVERY_MS = Math.max(3000, Number(process.env.ADOPT_EVERY_MS || 15000));
+// MDNS_FAKE=host1,host2 makes discovery return those hosts (tests only; the simulator has no real mDNS).
+const findLamps = process.env.MDNS_FAKE
+  ? async () => process.env.MDNS_FAKE.split(",").map((h) => h.trim()).filter(Boolean).map((host) => ({ host, name: host }))
+  : () => discover(Number(process.env.DISCOVER_MS || 2000));
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -22,10 +30,12 @@ const MIME = {
 };
 
 // ------------------------------------------------------------------ lamp registry (JSON file)
-let lamps = []; // [{id, name, host}]
+let lamps = []; // [{id, name, host, auto?}]
+let ignored = new Set(); // lamp ids ("lamp-a1b2c3")
 
 function loadLamps() {
   try { lamps = JSON.parse(fs.readFileSync(STORE, "utf8")); } catch (_) { lamps = []; }
+  try { ignored = new Set(JSON.parse(fs.readFileSync(IGNORED_STORE, "utf8"))); } catch (_) { ignored = new Set(); }
   for (const h of (process.env.LAMPS || "").split(",").map((s) => s.trim()).filter(Boolean)) {
     if (!lamps.some((l) => l.host === h) && validHost(h)) lamps.push({ id: idFor(h), name: h, host: h, fromEnv: true });
   }
@@ -36,6 +46,45 @@ async function saveLamps() {
   const tmp = STORE + ".tmp";
   await fsp.writeFile(tmp, JSON.stringify(lamps.filter((l) => !l.fromEnv), null, 2));
   await fsp.rename(tmp, STORE);
+  const tmp2 = IGNORED_STORE + ".tmp";
+  await fsp.writeFile(tmp2, JSON.stringify([...ignored]));
+  await fsp.rename(tmp2, IGNORED_STORE);
+}
+
+// Ask a host whether it is a Prism lamp and add it (or update the address of a lamp we already know:
+// a DHCP lease can move it). Returns {lamp, created} or {error, code}.
+async function adoptHost(host, name, auto = false) {
+  const r = await lampFetch(host, "/api/state");
+  if (!r.ok || !r.data || typeof r.data.open !== "number") return { code: 502, error: `No Prism lamp answered at ${host}` };
+  const id = idFor(r.data.id ? `lamp-${r.data.id}` : host);
+  if (auto && ignored.has(id)) return { code: 409, error: "removed by the user" };
+  if (!auto) ignored.delete(id);
+  const existing = lamps.find((l) => l.id === id || l.host === host);
+  const nm = String(name || r.data.name || host).slice(0, 40);
+  if (existing) Object.assign(existing, { host, name: name ? nm : existing.name, fromEnv: false });
+  else lamps.push(auto ? { id, name: nm, host, auto: true, addedAt: Date.now() } : { id, name: nm, host });
+  await saveLamps();
+  return { lamp: lamps.find((l) => l.id === id || l.host === host), created: !existing };
+}
+
+let adopting = false;
+async function adoptTick() {
+  if (adopting) return [];
+  adopting = true;
+  const added = [];
+  try {
+    const found = (await findLamps()).filter((f) => validHost(f.host));
+    for (const f of found) {
+      if (lamps.some((l) => l.host === f.host)) continue;
+      const res = await adoptHost(f.host, null, true);
+      if (res.lamp) {
+        added.push(res.lamp);
+        console.log(`${res.created ? "Adopted new lamp" : "Lamp moved to"} ${res.lamp.name} at ${f.host}`);
+      }
+    }
+  } catch (e) { console.error("auto-adopt:", e.message); }
+  finally { adopting = false; }
+  return added;
 }
 
 function idFor(host) {
@@ -82,7 +131,7 @@ async function lampFetch(host, apiPath, opts = {}) {
 async function withState(l) {
   const r = await lampFetch(l.host, "/api/state");
   const name = l.name === l.host && r.ok && r.data.name ? r.data.name : l.name;   // env lamps: use the lamp's own name
-  return { id: l.id, name, host: l.host, online: r.ok, state: r.ok ? r.data : null, error: r.ok ? null : r.data.error };
+  return { id: l.id, name, host: l.host, auto: !!l.auto, addedAt: l.addedAt || null, online: r.ok, state: r.ok ? r.data : null, error: r.ok ? null : r.data.error };
 }
 
 // ------------------------------------------------------------------ http helpers
@@ -152,20 +201,19 @@ async function api(req, res, url) {
       const b = await readBody(req);
       const host = String(b.host || "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
       if (!validHost(host)) return send(res, 400, { error: "Use the lamp's local address, e.g. 192.168.1.50 or prism-lamp-xxxx.local" });
-      const r = await lampFetch(host, "/api/state");
-      if (!r.ok || !r.data || typeof r.data.open !== "number") return send(res, 502, { error: `No Prism lamp answered at ${host}` });
-      const id = idFor(r.data.id ? `lamp-${r.data.id}` : host);
-      const existing = lamps.find((l) => l.id === id || l.host === host);
-      const name = String(b.name || r.data.name || host).slice(0, 40);
-      if (existing) Object.assign(existing, { host, name: b.name ? name : existing.name, fromEnv: false });
-      else lamps.push({ id, name, host });
-      await saveLamps();
-      return send(res, existing ? 200 : 201, await withState(lamps.find((l) => l.id === id || l.host === host)));
+      const a = await adoptHost(host, b.name);
+      if (a.error) return send(res, a.code, { error: a.error });
+      return send(res, a.created ? 201 : 200, await withState(a.lamp));
     }
   }
 
+  if (parts[1] === "adopt" && m === "POST") {   // "look now" (the page calls this; it also runs on a timer)
+    const added = await adoptTick();
+    return send(res, 200, { added: await Promise.all(added.map(withState)) });
+  }
+
   if (parts[1] === "discover" && m === "POST") {
-    const found = await discover(Number(process.env.DISCOVER_MS || 2000));
+    const found = await findLamps();
     return send(res, 200, found.filter((f) => validHost(f.host)));
   }
 
@@ -176,6 +224,7 @@ async function api(req, res, url) {
 
     if (!action && m === "DELETE") {
       lamps = lamps.filter((l) => l !== lamp);
+      if (lamp.id.startsWith("lamp-")) ignored.add(lamp.id);   // don't auto-add it again (adding by hand still works)
       await saveLamps();
       return send(res, 200, { ok: true });
     }
@@ -196,6 +245,17 @@ async function api(req, res, url) {
       const r = await lampFetch(lamp.host, "/api/open", { method: "POST", body: { open: Math.max(0, Math.min(100, v)) } });
       return send(res, r.ok ? 200 : r.status, r.data);
     }
+    if (action === "servo" && m === "POST") {   // tuning: hold the servo at a raw pulse
+      const b = await readBody(req);
+      const num = (x) => (x === null || x === undefined || x === "" ? NaN : Number(x));
+      const deg = num(b.deg), us = num(b.us);
+      let body;
+      if (Number.isFinite(deg)) body = { deg: Math.round(Math.max(-4.3, Math.min(189.7, deg)) * 10) / 10 };   // like servo.write(), 500-2500 us
+      else if (Number.isFinite(us)) body = { us: Math.round(Math.max(500, Math.min(2500, us))) };
+      else return send(res, 400, { error: "send {\"deg\": -4.3-189.7} or {\"us\": 500-2500}" });
+      const r = await lampFetch(lamp.host, "/api/servo", { method: "POST", body });
+      return send(res, r.ok ? 200 : r.status, r.data);
+    }
     if (action === "stop" && m === "POST") {
       const r = await lampFetch(lamp.host, "/api/stop", { method: "POST", body: {} });
       return send(res, r.ok ? 200 : r.status, r.data);
@@ -210,6 +270,15 @@ async function api(req, res, url) {
         if (b.dir === 1 || b.dir === -1) body.dir = b.dir;
         if (Number.isFinite(Number(b.speed)) && b.speed !== null && b.speed !== "") body.speed = Number(b.speed);
         if (typeof b.release_when_idle === "boolean") body.release_when_idle = b.release_when_idle;
+        for (const k of ["closed_us", "open_us"]) {   // 0 clears; otherwise a servo pulse 500-2500
+          const v = Number(b[k]);
+          if (b[k] !== null && b[k] !== "" && b[k] !== undefined && Number.isFinite(v)) body[k] = v <= 0 ? 0 : Math.round(Math.max(500, Math.min(2500, v)));
+        }
+        if (b.reset_ends === true) body.reset_ends = true;   // back to the firmware's measured ends
+        for (const k of ["closed_deg", "open_deg"]) {  // servo degrees 0-180; negative clears
+          const v = Number(b[k]);
+          if (b[k] !== null && b[k] !== "" && b[k] !== undefined && Number.isFinite(v)) body[k] = v < 0 ? -1 : Math.round(Math.min(189.7, v) * 10) / 10;
+        }
       }
       const r = await lampFetch(lamp.host, "/api/config", m === "POST" ? { method: "POST", body } : {});
       if (r.ok && body && body.name) { lamp.name = body.name; await saveLamps(); }
@@ -232,10 +301,12 @@ const server = http.createServer(async (req, res) => {
 
 loadLamps();
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`Prism Lamp web app on http://localhost:${PORT}  (${lamps.length} lamp(s) configured)`));
+  server.listen(PORT, () => console.log(`Prism Lamp web app on http://localhost:${PORT}  (${lamps.length} lamp(s) configured` +
+    `${AUTO_ADOPT ? `, adding new lamps automatically every ${ADOPT_EVERY_MS / 1000} s` : ""})`));
+  if (AUTO_ADOPT) { setTimeout(adoptTick, 1000); setInterval(adoptTick, ADOPT_EVERY_MS).unref(); }
   const stop = () => server.close(() => process.exit(0));
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
 }
 
-module.exports = { server, validHost, _reload: loadLamps };
+module.exports = { server, validHost, adoptTick, _reload: loadLamps };

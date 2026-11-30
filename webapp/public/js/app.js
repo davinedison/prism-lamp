@@ -91,10 +91,86 @@
     });
     $(".s-speed", el).addEventListener("input", (e) => { $(".s-speed-v", el).textContent = e.target.value; });
 
+    // servo tuning in servo degrees (like servo.write): move it by hand, then save that angle as the closed or open
+    // end. The lamp is sent the matching pulse in us, so this works with any firmware 1.2+.
+    let tuneTimer = 0;
+    const tuneTo = (deg, now) => {
+      deg = Math.round(Math.max(DEG_MIN, Math.min(DEG_MAX, deg)) * 10) / 10;
+      const us = degToUs(deg);
+      $(".t-us", el).value = deg;
+      $(".t-us-n", el).value = deg.toFixed(1);
+      showReadout(c, us);
+      clearTimeout(tuneTimer);
+      const go = () => api(`/api/lamps/${c.lamp.id}/servo`, { method: "POST", body: { us } })
+        .catch((err) => { $(".s-err", el).textContent = err.message; });
+      if (now) go(); else tuneTimer = setTimeout(go, 80);
+    };
+    $(".t-us", el).addEventListener("input", (e) => tuneTo(+e.target.value));
+    // type an exact pulse: Enter or leaving the box sends it
+    $(".t-us-n", el).addEventListener("change", (e) => { if (e.target.value !== "") tuneTo(+e.target.value, true); });
+    $(".tune", el).addEventListener("click", async (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      $(".s-err", el).textContent = "";
+      try {
+        if (b.dataset.step) tuneTo(+$(".t-us", el).value + +b.dataset.step, true);
+        else if (b.dataset.set) {
+          const cfg = await api(`/api/lamps/${c.lamp.id}/config`, { method: "POST", body: { [b.dataset.set]: degToUs(+$(".t-us", el).value) } });
+          showTune(c, cfg); toast(t("tune_saved"));
+        } else if (b.dataset.try) {
+          await api(`/api/lamps/${c.lamp.id}/open`, { method: "POST", body: { open: +b.dataset.try } });
+          schedulePoll(0);
+        } else if ("tuneClear" in b.dataset) {
+          const cfg = await api(`/api/lamps/${c.lamp.id}/config`, { method: "POST", body: { reset_ends: true } });
+          showTune(c, cfg); toast(t("tune_cleared"));
+        }
+      } catch (err) { $(".s-err", el).textContent = err.message; }
+    });
+
     window.I18N.apply(el);
     $("#lamps").appendChild(el);
     cards.set(lamp.id, c);
     return c;
+  }
+
+  // ------------------------------------------------------------ servo readout
+  // The MG90S has no position sensor, so this is worked out from the pulse the lamp is sending,
+  // with the same CAD table as the firmware (lamp_core.h HORN_TABLE: horn angle at 0, 5 ... 100 % open).
+  const HORN = [31.285, 28.565, 25.716, 22.755, 19.696, 16.552, 13.336, 10.061, 6.738, 3.381, 0.000,
+    -3.393, -6.785, -10.166, -13.522, -16.841, -20.109, -23.313, -26.438, -29.468, -32.385];
+  const US_PER_DEG = (2400 - 500) / 180;
+  // servo degrees as in plain Arduino code (servo.attach(pin); servo.write(deg)): 0-180 deg -> 544-2400 us
+  // v1.4.1: past 0-180 too, as far as the servo library goes (500-2500 us)
+  const DEG_MIN = -4.3, DEG_MAX = 189.7;
+  const degToUs = (d) => Math.max(500, Math.min(2500, Math.floor(544 + d * (2400 - 544) / 180 + 1e-3)));   // = servo.write(deg) inside 0-180
+  const usToDeg = (us) => { const d = ((us - 544) * 180) / (2400 - 544), r = Math.round(d); return r - d >= 0 && r - d < 0.1 ? r : d; };
+  function estimate(us, cfg) {
+    let horn;
+    if (cfg && cfg.closed_us > 0 && cfg.open_us > 0 && cfg.closed_us !== cfg.open_us) {
+      horn = HORN[0] + ((us - cfg.closed_us) / (cfg.open_us - cfg.closed_us)) * (HORN[20] - HORN[0]);
+    } else {
+      horn = ((cfg && cfg.dir) || 1) * (us - ((cfg && cfg.center_us) || 1500)) / US_PER_DEG;
+    }
+    let pct, past = 0;
+    if (horn > HORN[0]) { pct = 0; past = horn - HORN[0] > 0.3 ? -1 : 0; }
+    else if (horn < HORN[20]) { pct = 100; past = HORN[20] - horn > 0.3 ? 1 : 0; }
+    else {
+      let i = 0;
+      while (i < 19 && horn < HORN[i + 1]) i++;
+      pct = 5 * (i + (HORN[i] - horn) / (HORN[i] - HORN[i + 1]));
+    }
+    return { pct, slat: PrismSlats.pctToAngle(pct), past };
+  }
+  function showReadout(c, us) {
+    const e = estimate(us, c.cfg);
+    let txt = t("read").replace("{deg}", usToDeg(us).toFixed(1)).replace("{us}", us)
+      .replace("{slat}", Math.round(e.slat)).replace("{pct}", Math.round(e.pct));
+    if (e.past) txt += " · " + t(e.past < 0 ? "past_closed" : "past_open");
+    $(".us-live", c.el).textContent = `· ${t("pulse")} ${usToDeg(us).toFixed(1)}°`;
+    const r = $(".t-read", c.el);
+    r.textContent = txt;
+    r.classList.toggle("warn", !!e.past);
+    c.view.set(e.pct);                     // the slat drawing follows while tuning
   }
 
   function fillSettings(c, cfg) {
@@ -108,6 +184,25 @@
     $(".s-dir", el).checked = cfg.dir === -1;
     $(".s-rel", el).checked = !!cfg.release_when_idle;
     $(".s-err", el).textContent = "";
+    const us = (c.lamp.state && c.lamp.state.pulse_us) || cfg.closed_us || cfg.center_us || 1500;
+    const deg = Math.round(usToDeg(us) * 10) / 10;
+    $(".t-us", el).value = deg;
+    $(".t-us-n", el).value = deg.toFixed(1);
+    showTune(c, cfg);
+    showReadout(c, us);
+    // servo tuning needs lamp firmware 1.2.0+
+    const fw = ((c.lamp.state && c.lamp.state.fw) || "0").split(".").map(Number);
+    const ok = fw[0] > 1 || (fw[0] === 1 && (fw[1] || 0) >= 2);
+    $(".tune", el).querySelectorAll("input, button").forEach((b) => { b.disabled = !ok; });
+    if (!ok) $(".t-cur", el).textContent = t("tune_old").replace("{fw}", (c.lamp.state && c.lamp.state.fw) || "?");
+  }
+
+  function showTune(c, cfg) {
+    c.cfg = cfg;
+    const el = c.el;
+    const fmt = (v) => (v > 0 ? `${usToDeg(v).toFixed(1)}°` : t("tune_none"));
+    $(".t-cur", el).textContent = (cfg.closed_us > 0 || cfg.open_us > 0)
+      ? t("tune_cur").replace("{c}", fmt(cfg.closed_us)).replace("{o}", fmt(cfg.open_us)) : t("tune_cad");
   }
 
   async function saveSettings(c) {
@@ -140,7 +235,9 @@
     el.style.opacity = lamp.online ? "1" : ".6";
     el.querySelectorAll("button[data-go], [data-stop], .slider").forEach((b) => { b.disabled = !lamp.online; });
     if (!s) return;
-    c.view.set(s.position);                          // slats show where they really are
+    if (s.pulse_us) $(".us-live", el).textContent = `· ${t("pulse")} ${usToDeg(s.pulse_us).toFixed(1)}°`;   // what the servo is being sent now
+    if (s.manual && s.pulse_us && c.cfg) showReadout(c, s.pulse_us);   // tuning by hand: estimate from the pulse
+    else c.view.set(s.position);                     // slats show where they really are
     if (!c.dragging) {
       $(".slider", el).value = Math.round(s.open);
       $(".pct", el).textContent = Math.round(s.open);
@@ -149,14 +246,19 @@
   }
 
   // ------------------------------------------------------------ list + polling
+  let loadedOnce = false;
   async function refresh() {
     let list;
     try { list = await api("/api/lamps"); } catch (e) { toast(e.message); return; }
     const seen = new Set();
     for (const l of list) {
       seen.add(l.id);
+      const isNew = !cards.has(l.id);
       update(cards.get(l.id) || makeCard(l), l);
+      // a lamp the server adopted by itself while this page was open: say so
+      if (isNew && loadedOnce && l.auto) toast(t("auto_added").replace("{name}", l.name));
     }
+    loadedOnce = true;
     for (const [id, c] of cards) if (!seen.has(id)) { c.el.remove(); cards.delete(id); }
     $("#empty").hidden = list.length > 0;
     return list;

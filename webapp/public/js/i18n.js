@@ -37,7 +37,7 @@
       // app
       app_title: "Lampu", app_sub: "Atur bilah setiap lampu di rumah.",
       add: "Tambah lampu", find: "Cari otomatis", home: "Beranda",
-      empty_t: "Belum ada lampu", empty_p: "Sambungkan lampu ke Wi-Fi dulu (jaringan \"PrismLamp-xxxx\", kata sandi prismlamp), lalu tambahkan alamatnya di sini.",
+      empty_t: "Belum ada lampu", empty_p: "Nyalakan lampu, sambungkan HP ke jaringan \"PrismLamp-xxxx\" (kata sandi prismlamp) dan pilih Wi-Fi rumah. Lampu akan muncul di sini dengan sendirinya dalam sekitar satu menit.", auto_added: "Lampu baru ditambahkan: {name}", auto_badge: "Baru",
       closed: "Tutup", half: "Setengah", open: "Buka", stop: "Berhenti",
       online: "Online", moving: "Bergerak", offline: "Offline",
       settings: "Pengaturan", name: "Nama", center: "Kalibrasi tengah servo", reverse: "Balik arah", speed: "Kecepatan", release: "Lepas servo saat diam (lebih senyap)",
@@ -46,7 +46,7 @@
       address: "Alamat lampu", name_opt: "Nama (opsional)",
       find_t: "Lampu ditemukan", searching: "Mencari lampu di jaringan…", none_found: "Tidak ada lampu yang menjawab. Pastikan lampu dan server ada di Wi-Fi yang sama, atau tambahkan alamatnya secara manual.",
       saved: "Tersimpan", removed: "Lampu dihapus", confirm_remove: "Hapus lampu ini dari daftar?",
-      calib_hint: "Atur sampai pin di lengan servo pas di alur cincin tanpa menekan.",
+      calib_hint: "Atur sampai pin di lengan servo pas di alur cincin tanpa menekan.", tune_t: "Posisi servo", tune_p: "Gerakkan servo dengan tombol atau penggeser. Saat bilah tertutup rapat, tekan \"Ini posisi tutup\"; saat terbuka penuh, tekan \"Ini posisi buka\".", set_closed: "Ini posisi tutup", set_open: "Ini posisi buka", try_closed: "Coba tutup", try_open: "Coba buka", tune_clear: "Kembali ke 90° / 35°", tune_cur: "Tutup: {c} · Buka: {o}", tune_none: "belum diatur", tune_cad: "Belum diatur: memakai kalibrasi tengah di atas.", tune_saved: "Posisi disimpan", tune_cleared: "Kembali ke posisi bawaan", pulse: "servo", read: "Servo {deg}° ({us} µs) · bilah ≈ {slat}° · ≈ {pct}% terbuka", past_closed: "melewati ujung tutup", past_open: "melewati ujung buka", read_note: "Dihitung dari sinyal yang dikirim (servo tidak punya sensor posisi).", tune_old: "Lampu ini memakai firmware {fw}. Perbarui ke 1.2.0 atau lebih baru untuk mengatur posisi servo.",
       angle: "sudut",
     },
     en: {
@@ -84,7 +84,7 @@
       thanks: "Thank you", course: "Group exercise · Creative Entrepreneurship course",
       app_title: "Lamps", app_sub: "Set the slats of every lamp at home.",
       add: "Add lamp", find: "Find automatically", home: "Home",
-      empty_t: "No lamps yet", empty_p: "Connect the lamp to Wi-Fi first (network \"PrismLamp-xxxx\", password prismlamp), then add its address here.",
+      empty_t: "No lamps yet", empty_p: "Power the lamp, join your phone to the \"PrismLamp-xxxx\" network (password prismlamp) and pick your home Wi-Fi. The lamp then shows up here by itself within about a minute.", auto_added: "New lamp added: {name}", auto_badge: "New",
       closed: "Close", half: "Half", open: "Open", stop: "Stop",
       online: "Online", moving: "Moving", offline: "Offline",
       settings: "Settings", name: "Name", center: "Servo centre calibration", reverse: "Reverse direction", speed: "Speed", release: "Release servo when idle (quieter)",
@@ -93,7 +93,7 @@
       address: "Lamp address", name_opt: "Name (optional)",
       find_t: "Lamps found", searching: "Looking for lamps on the network…", none_found: "No lamp answered. Make sure the lamp and this server are on the same Wi-Fi, or add the address by hand.",
       saved: "Saved", removed: "Lamp removed", confirm_remove: "Remove this lamp from the list?",
-      calib_hint: "Adjust until the pin on the servo arm sits in the ring slot without pushing.",
+      calib_hint: "Adjust until the pin on the servo arm sits in the ring slot without pushing.", tune_t: "Servo position", tune_p: "Move the servo with the buttons or the slider. When the slats are fully closed press \"This is closed\"; when fully open press \"This is open\".", set_closed: "This is closed", set_open: "This is open", try_closed: "Try closed", try_open: "Try open", tune_clear: "Reset to 90° / 35°", tune_cur: "Closed: {c} · Open: {o}", tune_none: "not set", tune_cad: "Not set: using the centre calibration above.", tune_saved: "Position saved", tune_cleared: "Back to the default positions", pulse: "servo", read: "Servo {deg}° ({us} µs) · slats ≈ {slat}° · ≈ {pct}% open", past_closed: "past the closed end", past_open: "past the open end", read_note: "Worked out from the signal sent (the servo has no position sensor).", tune_old: "This lamp runs firmware {fw}. Update it to 1.2.0 or newer to tune the servo positions.",
       angle: "angle",
     },
   };

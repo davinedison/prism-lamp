@@ -15,7 +15,7 @@ jobs:
         with: { python-version: "3.12" }
       - run: make -C simulator CXX=g++
       - run: python3 tests/test_firmware.py
-      - run: node --test tests/webapp.test.js
+      - run: node --test tests/webapp.test.js tests/adopt.test.js
 
   images:
     needs: test
