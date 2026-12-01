@@ -12,6 +12,8 @@ docs/                   How-to-use guide (PDF + Markdown) and the website design
 docker-compose.yml      Runs the web app (and optional demo lamps)
 ```
 
+**Got a lamp? The [user manual (PDF)](docs/Prism_Lamp_User_Manual.pdf) covers everything: setup, everyday use, tuning and fixes** ([Markdown version](docs/USER_MANUAL.md)).
+
 **Not technical? Start with the [step-by-step setup guide](SETUP_GUIDE.md).**
 
 **Building or developing? Read the [how-to-use guide](docs/Prism_Lamp_How_To_Use.pdf)** ([Markdown version](docs/HOW_TO_USE.md)).

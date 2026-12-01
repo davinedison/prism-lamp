@@ -242,4 +242,4 @@ Still stuck? Open an issue on the project page, https://github.com/davinedison/p
 | **Node.js** | A free program that runs the control page on your computer |
 | **Docker** | Another way to run the control page, used by more technical people |
 
-For the technical details, see the [README](README.md) and the [full guide (PDF)](docs/Prism_Lamp_How_To_Use.pdf).
+A printable version of everything, for lamp owners: the [user manual (PDF)](docs/Prism_Lamp_User_Manual.pdf). For the technical details, see the [README](README.md) and the [full guide (PDF)](docs/Prism_Lamp_How_To_Use.pdf).
