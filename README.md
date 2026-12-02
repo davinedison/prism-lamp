@@ -8,9 +8,12 @@ firmware/prism_lamp/    ESP32 firmware (Arduino): Wi-Fi setup portal, REST API, 
 webapp/                 Landing page + control panel + API proxy (Node, zero dependencies) -> Docker image
 simulator/              The REAL firmware compiled for a PC against mock ESP32 libraries (demo lamp + tests)
 tests/                  Simulation tests: servo pulses checked against the CAD kinematics, API, web app
+desktop/                Builds the double-click apps (Windows .exe, Mac, Linux) into release/
 docs/                   How-to-use guide (PDF + Markdown) and the website design PDF
 docker-compose.yml      Runs the web app (and optional demo lamps)
 ```
+
+**Just want it to work? Download the Prism Lamp app** from the [Releases page](https://github.com/davinedison/prism-lamp/releases/latest): one double-click program for Windows, Mac or Linux. It runs the control page and puts the program on new lamps from Chrome or Edge, with no Arduino and no command window. (Built by `node desktop/build.mjs`; see [desktop/](desktop/).)
 
 **Got a lamp? The [user manual (PDF)](docs/Prism_Lamp_User_Manual.pdf) covers everything: setup, everyday use, tuning and fixes** ([Markdown version](docs/USER_MANUAL.md)).
 

@@ -1,0 +1,58 @@
+PRISM LAMP - START HERE
+=======================
+
+The Prism Lamp app is the control page for your lamps, and it also puts the
+lamp's program on a new lamp. Nothing to install: just open it.
+
+
+1. OPEN THE APP
+---------------
+
+Windows:
+  Double-click "Prism Lamp.exe".
+  If Windows says "Windows protected your PC": click "More info", then "Run anyway".
+  If Windows asks about the firewall: tick "Private networks" and click "Allow".
+  (This lets your phone reach the control page and lets the app find your lamps.)
+
+Mac:
+  Double-click "Prism Lamp". A Terminal window opens: that's the app running.
+  If the Mac says it can't check the app for malicious software:
+    open System Settings > Privacy & Security, scroll down, and click "Open Anyway"
+    next to "Prism Lamp". Then double-click it again and click "Open".
+  If the Mac asks to find devices on your local network, click "Allow".
+
+Linux / Raspberry Pi:
+  Run ./prism-lamp in a terminal.
+
+Your web browser opens the control page by itself.
+A small window stays open while the app runs. Keep it open while you use your
+lamps; close it to stop the app.
+
+
+2. SET UP A NEW LAMP (only once per lamp)
+-----------------------------------------
+
+Use Google Chrome or Microsoft Edge on the computer.
+
+  a. Plug the lamp's ESP32 board into the computer with a USB data cable.
+  b. In the app, click "Set up a new lamp", then "Install the lamp program".
+  c. Pick the port that appears, click Connect, then Install. Wait about a minute.
+  d. Unplug the USB cable, put the lamp together and plug in its USB-C charger.
+  e. On your phone, join the Wi-Fi network "PrismLamp-xxxx" (password: prismlamp),
+     pick your home Wi-Fi (the 2.4 GHz one, not 5G), type its password,
+     name the lamp, and press "Save and connect".
+
+Within a minute the lamp appears on the control page by itself.
+
+
+3. USE IT FROM YOUR PHONE
+-------------------------
+
+The app window shows an address like  http://192.168.0.20:8080/app
+Open that on your phone (on the same Wi-Fi). Add it to your home screen.
+
+The computer running the app needs to stay on. Each lamp also has its own
+page, for example  http://bedroom.local  , which works without the app.
+
+
+More help: "Prism Lamp User Manual.pdf" in this folder.

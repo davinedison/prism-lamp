@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prism Lamp Setup</title>
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .flash { max-width: 760px; padding-bottom: 80px; }
+    .flash h1 { font-size: clamp(40px, 6vw, 64px); margin: 20px 0 10px; }
+    .steps { list-style: none; counter-reset: s; padding: 0; margin: 26px 0; display: grid; gap: 14px; }
+    .steps > li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; gap: 14px; align-items: start; }
+    .steps > li::before { content: counter(s); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--ink); color: var(--paper); font-weight: 800; }
+    .steps h3 { font-size: 20px; letter-spacing: -.02em; margin: 8px 0 4px; }
+    .steps p { margin: 0; color: var(--muted); }
+    .install { margin: 10px 0 4px; }
+    .note { border-left: 3px solid var(--warn); padding: 4px 0 4px 14px; color: var(--muted); font-size: 15px; margin: 12px 0; }
+    .ver { font-size: 14px; color: var(--muted); }
+    .warn-box { border: 1px solid var(--warn); border-radius: 14px; padding: 12px 16px; color: var(--ink); background: #fff7ea; }
+  </style>
+</head>
+<body>
+  <div class="blobs" aria-hidden="true"><img class="blob b1" src="/img/blob1.webp" alt=""></div>
+
+  <header class="wrap top">
+    <a class="brand" href="/">prism<span>.</span></a>
+    <nav class="nav">
+      <a href="/app" data-i18n="app_title">Lampu</a>
+      <div class="lang" role="group" aria-label="Language"><button data-lang="id">ID</button><button data-lang="en">EN</button></div>
+    </nav>
+  </header>
+
+  <main class="wrap flash">
+    <h1 data-i18n="fl_title">Siapkan lampu baru</h1>
+    <p class="kicker" data-i18n="fl_sub"></p>
+    <p class="ver"><span data-i18n="fl_ver">Versi program</span>: <b id="fwver">…</b></p>
+
+    <ol class="steps">
+      <li><div><h3 data-i18n="fl_s1_t"></h3><p data-i18n="fl_s1_p"></p></div></li>
+      <li><div>
+        <h3 data-i18n="fl_s2_t"></h3><p data-i18n="fl_s2_p"></p>
+        <div class="install">
+          <esp-web-install-button manifest="/flash/manifest.json">
+            <button slot="activate" class="btn solid" data-i18n="fl_btn">Pasang program lampu</button>
+            <div slot="unsupported" class="warn-box" data-i18n="fl_unsupported"></div>
+            <div slot="not-allowed" class="warn-box" data-i18n="fl_notallowed"></div>
+          </esp-web-install-button>
+        </div>
+        <p class="note" data-i18n="fl_erase"></p>
+        <p class="note" data-i18n="fl_noport"></p>
+      </div></li>
+      <li><div><h3 data-i18n="fl_s3_t"></h3><p data-i18n="fl_s3_p"></p></div></li>
+      <li><div><h3 data-i18n="fl_s4_t"></h3><p data-i18n="fl_s4_p"></p>
+        <p style="margin-top:12px"><a class="btn" href="/app" data-i18n="fl_to_app">Ke halaman kontrol</a></p></div></li>
+    </ol>
+  </main>
+
+  <script src="/js/i18n.js"></script>
+  <script type="module" src="/flash/ewt/install-button.js"></script>
+  <script>
+    fetch("/flash/manifest.json").then((r) => r.json()).then((m) => { document.getElementById("fwver").textContent = m.version; })
+      .catch(() => { document.getElementById("fwver").textContent = "?"; });
+  </script>
+</body>
+</html>

@@ -25,7 +25,7 @@ const findLamps = process.env.MDNS_FAKE
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp",
+  ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".bin": "application/octet-stream", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp",
   ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2",
 };
 
@@ -163,6 +163,7 @@ async function serveStatic(req, res, urlPath) {
   let rel = decodeURIComponent(urlPath);
   if (rel === "/") rel = "/index.html";
   if (rel === "/app" || rel === "/app/") rel = "/app.html";
+  if (rel === "/flash" || rel === "/flash/") rel = "/flash.html";
   const file = path.normalize(path.join(PUBLIC, rel));
   if (!file.startsWith(PUBLIC + path.sep)) return send(res, 403, { error: "forbidden" });
   try {
@@ -300,13 +301,21 @@ const server = http.createServer(async (req, res) => {
 });
 
 loadLamps();
-if (require.main === module) {
-  server.listen(PORT, () => console.log(`Prism Lamp web app on http://localhost:${PORT}  (${lamps.length} lamp(s) configured` +
-    `${AUTO_ADOPT ? `, adding new lamps automatically every ${ADOPT_EVERY_MS / 1000} s` : ""})`));
-  if (AUTO_ADOPT) { setTimeout(adoptTick, 1000); setInterval(adoptTick, ADOPT_EVERY_MS).unref(); }
+
+// Start listening and adding lamps. Used by `node server.js` and by the desktop app (desktop/launcher.js).
+function start(onListening) {
+  server.listen(PORT, () => {
+    console.log(`Prism Lamp web app on http://localhost:${PORT}  (${lamps.length} lamp(s) configured` +
+      `${AUTO_ADOPT ? `, adding new lamps automatically every ${ADOPT_EVERY_MS / 1000} s` : ""})`);
+    if (AUTO_ADOPT) { setTimeout(adoptTick, 1000); setInterval(adoptTick, ADOPT_EVERY_MS).unref(); }
+    if (onListening) onListening(PORT);
+  });
   const stop = () => server.close(() => process.exit(0));
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
+  return server;
 }
 
-module.exports = { server, validHost, adoptTick, _reload: loadLamps };
+if (require.main === module) start();
+
+module.exports = { server, start, PORT, validHost, adoptTick, _reload: loadLamps };

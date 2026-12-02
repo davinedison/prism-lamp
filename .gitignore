@@ -6,3 +6,5 @@ webapp/data/
 .DS_Store
 sim_prefs.txt*
 servo_log.csv
+desktop/.cache/
+release/

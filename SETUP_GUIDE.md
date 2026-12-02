@@ -2,7 +2,7 @@
 
 This guide is for anyone. You don't need to know programming. Follow the steps in order, and do one thing at a time.
 
-It takes about **1 hour** the first time. Most of that is waiting for downloads.
+It takes about **30 minutes**, most of it wiring. You never need to type commands.
 
 ---
 
@@ -36,56 +36,44 @@ It takes about **1 hour** the first time. Most of that is waiting for downloads.
 
 **Also**
 
-- A computer (Windows or Mac), only needed for the setup.
+- A computer (Windows or Mac) with **Google Chrome** or **Microsoft Edge**.
 - A USB cable from the computer to the ESP32. Use one that **carries data**: some cheap cables only charge. If the computer doesn't notice the board later, try another cable first.
 - A phone on your home Wi-Fi.
 - The name and password of your home Wi-Fi. The lamp needs **2.4 GHz** Wi-Fi; almost every home router has it. If your router shows two networks, such as "Home" and "Home-5G", use the one **without** 5G.
 
 ---
 
-## Step 1: Download the lamp's files
+## Step 1: Download the Prism Lamp app
 
-1. Go to **https://github.com/davinedison/prism-lamp**
-2. Click the green **Code** button, then **Download ZIP**.
+The Prism Lamp app puts the lamp's program on the ESP32 for you, and later it's the control page for all your lamps. Nothing to install.
+
+1. Go to **https://github.com/davinedison/prism-lamp/releases/latest**
+2. Under **Assets**, download the file for your computer:
+   - **Windows:** Prism-Lamp-...-Windows.zip
+   - **Mac:** Prism-Lamp-...-Mac-Apple-chip.zip for newer Macs (M1 or later), or ...-Mac-Intel.zip for older ones. To check which you have: **Apple menu → About This Mac**.
 3. Find the downloaded file (usually in **Downloads**) and **unzip** it:
    - **Windows:** right-click the file, then **Extract All**.
    - **Mac:** double-click it.
-4. You now have a folder called **prism-lamp-main**. Keep it somewhere easy to find, like your Desktop.
+4. Open the app:
+   - **Windows:** double-click **Prism Lamp.exe**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. If it asks about the firewall, tick **Private networks** and click **Allow**.
+   - **Mac:** double-click **Prism Lamp**. If the Mac says it can't check the app, open **System Settings → Privacy & Security**, scroll down, click **Open Anyway**, and open the app again. If it asks to find devices on your local network, click **Allow**.
+5. Your web browser opens the control page. A small window also stays open: that's the app running. **Keep it open**; closing it stops the app.
 
-## Step 2: Install the Arduino program
+## Step 2: Put the program on the ESP32 ("flashing")
 
-Arduino IDE is a free program for putting programs onto boards like the ESP32. You need it once.
+Use **Google Chrome** or **Microsoft Edge** for this step.
 
-1. Go to **https://www.arduino.cc/en/software** and download **Arduino IDE** for your computer.
-2. Install it like any other program, then open it.
-3. Add support for the ESP32 board:
-   1. On the left side, click the **board icon** (the second icon from the top). This is the **Boards Manager**.
-   2. In the search box, type **esp32**.
-   3. Find **esp32 by Espressif Systems** and click **Install**. This takes a few minutes.
-4. Add the motor library (a ready-made piece of code the lamp uses):
-   1. On the left side, click the **books icon** (third from the top). This is the **Library Manager**.
-   2. Search for **ESP32Servo**.
-   3. Find **ESP32Servo by Kevin Harrington** and click **Install**.
-
-## Step 3: Put the program on the ESP32 ("flashing")
-
-1. Plug the ESP32 into your computer with the USB cable.
-2. In Arduino IDE: **File → Open**, then go into your **prism-lamp-main** folder → **firmware** → **prism_lamp**, and open **prism_lamp.ino**.
-3. At the top of the window there's a drop-down that says **Select Board**. Click it and choose **Select other board and port...**:
-   - **Board:** type **ESP32 Dev Module** and select it.
-   - **Port:** choose the one that appeared when you plugged in the board. On a Mac it looks like **/dev/cu.usbserial-...**; on Windows it's **COM** plus a number, like **COM3**.
-   - Click **OK**.
-4. Click the **→ arrow button** at the top left (**Upload**). It's next to the ✓ tick button. The first time, this takes a few minutes.
-5. Wait for the message **"Done uploading"** at the bottom. Your ESP32 now has the lamp program.
+1. On the control page, click **Set up a new lamp** at the top.
+2. Plug the ESP32 into your computer with the USB cable.
+3. Click **Install the lamp program**. A small window lists the ports: choose the one that appeared when you plugged in the board (for example "USB Serial", "CP2102" or "CH340"), then click **Connect**.
+4. Click **Install**. If asked **Erase device**, tick it (it's a new board). Wait about a minute until it says it's done.
 
 **If no port shows up:**
 - Try a different USB cable; it may be a charge-only one.
 - Try a different USB socket on your computer.
-- On Windows, the board may need a driver called **CH340**. Search the web for "CH340 driver Windows", install it from the chip maker's site, then plug the board in again.
+- On Windows, boards with a **CH340** chip need a driver. The message on the page links to it. Install it, then plug the board in again.
 
-**If the upload fails with "port busy":** close Arduino IDE completely (on a Mac, press **Cmd + Q**), open it again, and retry.
-
-## Step 4: Connect the wires
+## Step 3: Connect the wires
 
 **Unplug everything from power first.**
 
@@ -107,7 +95,7 @@ Pin names are printed on the ESP32 board, next to each pin. Some boards print **
 
 Now plug the phone charger into the USB-C power board. The lamp turns on.
 
-## Step 5: Connect the lamp to your home Wi-Fi
+## Step 4: Connect the lamp to your home Wi-Fi
 
 You do this with your phone.
 
@@ -124,7 +112,7 @@ You do this with your phone.
 
 **If the PrismLamp network doesn't appear:** wait a minute. If it's still missing, the lamp may already remember a Wi-Fi network: see "Make the lamp forget its Wi-Fi" further down.
 
-## Step 6: Control the lamp
+## Step 5: Control the lamp
 
 ### The quick way: the lamp's own page
 
@@ -138,32 +126,17 @@ This works on iPhone, Mac and Windows. **On some Android phones, `.local` addres
 
 ### The control page for all your lamps (optional)
 
-The control page runs on a computer that stays on at home (a laptop, a PC, or a small computer like a Raspberry Pi). It shows all your lamps together, and finds new lamps by itself.
+This is the Prism Lamp app from Step 1. It shows all your lamps together and finds new lamps by itself. Run it on a computer that stays on at home: a laptop, a PC, or a small computer like a Raspberry Pi.
 
-1. Install **Node.js**: go to **https://nodejs.org**, download the **LTS** version, and install it like any program.
-2. Open a command window in the **webapp** folder:
-   - **Windows:** open the **prism-lamp-main** folder, then the **webapp** folder. Click in the address bar at the top, type **cmd**, and press **Enter**. A black window opens.
-   - **Mac:** open **Finder**, go to the **prism-lamp-main** folder, right-click the **webapp** folder, and choose **New Terminal at Folder**.
-3. Type this and press **Enter**:
+1. Open the app (Step 1). Within about a minute your lamp appears on its own, with its address (numbers like **192.168.0.73**) on its card. If it doesn't, press **Add lamp** and type the lamp's address.
+2. The app's window shows the address for your phone, such as **http://192.168.0.20:8080/app**. Open it on your phone (on the same Wi-Fi) and add it to your home screen.
+3. Keep the app's window open while you use the lamps.
 
-   ```
-   node server.js
-   ```
-
-4. Leave that window open: closing it stops the control page.
-5. In the web browser on that computer, go to **http://localhost:8080/app**.
-6. Within about a minute your lamp appears on its own. Its address (numbers like **192.168.0.73**) is shown on its card.
-7. On your phone, open **http://** followed by that computer's address and **:8080/app**. For example, if the computer's address is 192.168.0.20, open **http://192.168.0.20:8080/app**.
-
-   To find the computer's address:
-   - **Windows:** **Settings → Network & Internet → Wi-Fi → (your network) → IPv4 address**.
-   - **Mac:** **System Settings → Wi-Fi → Details** next to your network → **IP address**.
-
-If someone has set up the control page for you with **Docker**, it works the same way. They just start it with `docker compose up -d` instead of `node server.js`.
+A technical person may run the control page with **Docker** or **Node.js** instead (see the README). It works the same way.
 
 **Keep the control page at home.** It has no password, so don't make it reachable from the internet.
 
-## Step 7: Teach the lamp "closed" and "open"
+## Step 6: Teach the lamp "closed" and "open"
 
 Every lamp is slightly different, so you show it once where "fully closed" and "fully open" are. You'll need to do it again after replacing the motor arm or other moving parts.
 
@@ -199,9 +172,25 @@ Do this if you change your Wi-Fi network or password, or move the lamp to anothe
 
 1. With the lamp on, **touch the two loose reset wires together** and hold them for **5 seconds**.
 2. Let go and keep the wires apart again.
-3. The lamp forgets its Wi-Fi and the **PrismLamp-...** network appears again. Go back to **Step 5**.
+3. The lamp forgets its Wi-Fi and the **PrismLamp-...** network appears again. Go back to **Step 4**.
 
 You can also hold the **BOOT** button on the ESP32 for 3 seconds while plugging in the power.
+
+---
+
+## The Arduino way (only if you can't use the app)
+
+Without Chrome or Edge, or to change the program itself, you can flash with the free Arduino IDE instead of Step 2.
+
+1. Download the lamp's files: go to **https://github.com/davinedison/prism-lamp**, click the green **Code** button, then **Download ZIP**, and unzip it. You get a folder called **prism-lamp-main**.
+2. Install **Arduino IDE** from **https://www.arduino.cc/en/software**, and open it.
+3. Click the **board icon** on the left (**Boards Manager**), search **esp32**, and install **esp32 by Espressif Systems**.
+4. Click the **books icon** (**Library Manager**), search **ESP32Servo**, and install **ESP32Servo by Kevin Harrington**.
+5. **File → Open**: **prism-lamp-main → firmware → prism_lamp → prism_lamp.ino**.
+6. In the **Select Board** drop-down choose **Select other board and port...**, pick **ESP32 Dev Module** and your port (Mac: **/dev/cu.usbserial-...**, Windows: **COM3** or similar), and click **OK**.
+7. Click the **→ arrow button** (**Upload**) and wait for **"Done uploading"**.
+
+If the upload fails with **"port busy"**, quit Arduino IDE completely (on a Mac, **Cmd + Q**) and try again.
 
 ---
 
@@ -209,14 +198,15 @@ You can also hold the **BOOT** button on the ESP32 for 3 seconds while plugging 
 
 | What you see | What to try |
 |---|---|
-| The computer doesn't find the ESP32 (no port) | Use another USB cable (some only charge). Try another USB socket. On Windows, install the CH340 driver (Step 3) |
-| Upload says "port busy" | Quit Arduino IDE completely and open it again |
+| The computer doesn't find the ESP32 (no port) | Use another USB cable (some only charge). Try another USB socket. On Windows, install the CH340 driver (Step 2) |
+| Windows or the Mac won't open the app | Windows: **More info → Run anyway**. Mac: **System Settings → Privacy & Security → Open Anyway** (Step 1) |
+| The lamp program won't install | Use Chrome or Edge, on the computer running the app. Close any other program that uses the board (such as Arduino IDE) |
 | No PrismLamp network on the phone | Wait a minute. Then use the reset wires (see "Make the lamp forget its Wi-Fi") |
 | The lamp doesn't join your Wi-Fi (the PrismLamp network comes back) | Check the Wi-Fi password. Use the **2.4 GHz** network, not the 5G one |
 | The lamp doesn't appear on the control page | Make sure the computer and the lamp are on the same Wi-Fi. Wait a minute. Or press **Add lamp** and type the lamp's address |
 | **bedroom.local** doesn't open | Some Android phones can't open `.local` addresses: use the control page instead |
-| The motor doesn't move | Check that it's the 180° servo, and that the red, brown and orange wires go where the table in Step 4 says. The motor needs power from the USB-C power board |
-| The motor buzzes, hums or gets warm | It's pushing against the end. Redo Step 7, stopping 1–2° earlier |
+| The motor doesn't move | Check that it's the 180° servo, and that the red, brown and orange wires go where the table in Step 3 says. The motor needs power from the USB-C power board |
+| The motor buzzes, hums or gets warm | It's pushing against the end. Redo Step 6, stopping 1–2° earlier |
 | The slats move in jerks | Lower **Speed** to 30–40. Make sure the motor is powered from the USB-C power board |
 | The motor seems too weak to fully open | Make sure it's powered from the USB-C power board. With the motor arm removed, turn the ring by hand to find any slat that sticks |
 | The lamp restarts when the motor moves | The motor is drawing too much power from the computer's USB. Power it from the USB-C power board |
@@ -232,14 +222,14 @@ Still stuck? Open an issue on the project page, https://github.com/davinedison/p
 | **ESP32** | The small computer board inside the lamp: the lamp's brain |
 | **Servo** | The small motor that turns the slats |
 | **Flashing** | Copying the lamp's program onto the ESP32 |
-| **Arduino IDE** | A free program for flashing boards like the ESP32 |
+| **Arduino IDE** | A free program for flashing boards like the ESP32 (only for the Arduino way) |
 | **Port** | The name your computer gives the plugged-in board, such as COM3 or /dev/cu.usbserial-... |
 | **Pin** | One of the small metal legs along the edges of the ESP32 board |
 | **GND** | "Ground": the minus (−) side of the power |
 | **5V / VIN** | The pin where the ESP32 gets its power |
 | **.local address** | A name like bedroom.local that finds the lamp on your home Wi-Fi without numbers |
 | **IP address** | A device's number on your home Wi-Fi, such as 192.168.0.73 |
-| **Node.js** | A free program that runs the control page on your computer |
-| **Docker** | Another way to run the control page, used by more technical people |
+| **Prism Lamp app** | The double-click program that flashes new lamps and runs the control page |
+| **Docker / Node.js** | Other ways to run the control page, used by more technical people |
 
 A printable version of everything, for lamp owners: the [user manual (PDF)](docs/Prism_Lamp_User_Manual.pdf). For the technical details, see the [README](README.md) and the [full guide (PDF)](docs/Prism_Lamp_How_To_Use.pdf).
